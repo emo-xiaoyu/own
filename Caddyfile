@@ -1,0 +1,8 @@
+# Caddy 反向代理：域名自动 HTTPS（Let's Encrypt），HTTP 自动跳转 HTTPS
+# DOMAIN 来自 .env；未设置时回退 localhost（本机自签证书，方便先用 IP 调试）
+{$DOMAIN}
+
+encode gzip
+
+# 所有流量转给前端容器（前端 Caddy 已把 /api 反代到后端）
+reverse_proxy frontend:80

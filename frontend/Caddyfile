@@ -1,0 +1,17 @@
+# frontend 容器内的 Caddy：托管 React 静态文件 + /api 反代到后端（与原 nginx.conf 等价）
+# try_files 兜底 SPA 路由（/blog、/notes 直接刷新不 404）
+# flush_interval -1 关闭缓冲，保证 AI 聊天的 SSE 流式逐字输出（Caddy 默认无读超时，无需再配 timeout）
+
+:80 {
+	handle /api/* {
+		reverse_proxy backend:8000 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		root * /srv/www
+		try_files {path} /index.html
+		file_server
+	}
+}

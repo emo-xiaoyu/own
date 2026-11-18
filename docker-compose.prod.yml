@@ -1,0 +1,42 @@
+# 生产环境叠加层：docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# 与本地开发的差异：
+# - 新增 Caddy 反向代理：80/443 对外，自动申请/续期 Let's Encrypt 证书（需在 .env 设置 DOMAIN）
+# - 前端不再直接暴露 3000 端口，后端仅绑定本机回环（供健康检查）
+# - 数据库端口不对公网暴露
+#
+# 注意：!override 标签需要 Docker Compose v2.24+
+
+services:
+  frontend:
+    ports: !override []   # 流量统一走 Caddy
+    # 用 GitHub Actions 部署时在服务器 .env 里设置 FRONTEND_IMAGE=ghcr.io/<owner>/<repo>/frontend:latest
+    image: ${FRONTEND_IMAGE:-workbench-frontend:latest}
+
+  backend:
+    ports: !override
+      - "127.0.0.1:8000:8000"  # 仅本机可访问，用于 curl 健康检查
+    image: ${BACKEND_IMAGE:-workbench-backend:latest}
+
+  db:
+    ports: !override []   # 生产环境不暴露 5432
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: workbench-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+
+volumes:
+  caddy_data:
+  caddy_config:
