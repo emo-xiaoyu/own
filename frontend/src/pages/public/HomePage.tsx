@@ -6,9 +6,10 @@ import { animate } from "animejs";
 import { Droplets, Flower2, Leaf, Send, Sprout } from "lucide-react";
 
 import { DailyQuoteCard } from "@/components/garden/DailyQuoteCard";
-import { GardenBeds } from "@/components/garden/GardenBeds";
 import { GardenPets } from "@/components/garden/GardenPets";
 import { HeroArt } from "@/components/garden/HeroArt";
+import { LuckyPrinter } from "@/components/garden/LuckyPrinter";
+import { MessageGarden } from "@/components/garden/MessageGarden";
 import { SpecimenCard } from "@/components/garden/SpecimenCard";
 import { ScrollReveal } from "@/components/motion/ScrollReveal";
 import { gsap, useGSAP } from "@/lib/gsap";
@@ -200,19 +201,20 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* ================= 花园畦 ================= */}
+      {/* ================= 幸运打印机 ================= */}
+      <section className="pb-4 pt-8">
+        <div className="mx-auto w-full max-w-5xl px-4">
+          <ScrollReveal y={22}>
+            <LuckyPrinter />
+          </ScrollReveal>
+        </div>
+      </section>
+
+      {/* ================= 话园 ================= */}
       <section className="py-14">
         <div className="mx-auto w-full max-w-5xl px-4">
-          <ScrollReveal className="mb-6 flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="text-xs font-semibold tracking-[0.35em]" style={{ color: "var(--gh-leaf)" }}>THE GARDEN · 花园</p>
-              <h2 className="font-display mt-2 text-2xl font-semibold tracking-wide md:text-3xl">现在园子里</h2>
-              <p className="mt-1 text-sm text-muted-foreground">每株植物是一篇公开笔记 · 点植物去看它，点「浇水」救活打蔫的</p>
-            </div>
-          </ScrollReveal>
-
-          <ScrollReveal y={44}>
-            <GardenBeds notes={notes ?? []} />
+          <ScrollReveal y={22}>
+            <MessageGarden />
           </ScrollReveal>
         </div>
       </section>

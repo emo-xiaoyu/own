@@ -8,9 +8,11 @@ from app.models.ai_config import AIConfig
 from app.models.memory import AgentMemory
 from app.models.daily_quote import DailyQuote
 from app.models.blindbox import BlindboxDraw
+from app.models.garden_plant import GardenPlant
 
 __all__ = [
     "User", "Profile", "Post", "Note", "Todo",
     "ChatSession", "ChatMessage", "AIConfig", "AgentMemory", "DailyQuote",
     "BlindboxDraw",
+    "GardenPlant",
 ]
