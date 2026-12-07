@@ -138,7 +138,8 @@ async def draw(
 
     batch = secrets.token_hex(8)
     night = _is_night()
-    picks = draw_bag(night=night)
+    series = (payload.series if payload else "all") or "all"
+    picks = draw_bag(night=night, series=series)
 
     db.add_all(
         [

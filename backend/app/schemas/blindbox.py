@@ -4,9 +4,10 @@ from pydantic import BaseModel, Field
 
 
 class DrawRequest(BaseModel):
-    """可选：没有登录态，用 localStorage 生成的匿名串做限频。"""
+    """可选：没有登录态，用 localStorage 生成的匿名串做限频；series 可选全世代或指定 gen1~gen9 卡包。"""
 
     client_key: str = Field(default="", max_length=64)
+    series: str = Field(default="all", max_length=16)
 
 
 class DrawCardOut(BaseModel):
