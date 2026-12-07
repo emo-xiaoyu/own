@@ -31,3 +31,5 @@ blind-bag/
 generated-images/
 .workbuddy/
 .zcode/
+
+.cache/
