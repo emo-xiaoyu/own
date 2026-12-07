@@ -1551,7 +1551,7 @@
 
 /* ============ 位图精灵的表情姿态（静态像素图 + CSS 变脸） ============ */
 .bb-sprite-img {
-  image-rendering: pixelated;
+  object-fit: contain;
   -webkit-user-drag: none;
   user-select: none;
 }
@@ -1820,9 +1820,9 @@ body.gh-ult-tint-generic::after { background: radial-gradient(circle at 50% 45%,
   }
 }
 
-/* 异色闪光 */
+/* 异色闪光（立绘本身已是官方异色图，只叠一层柔和金辉） */
 .gh-pet.is-shiny .gh-pet-body img.bb-sprite-img {
-  filter: hue-rotate(135deg) saturate(1.15);
+  filter: drop-shadow(0 0 8px rgba(255, 214, 110, 0.72));
 }
 .bb-card.is-shiny.is-open {
   animation: bbShinyIn 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -2829,4 +2829,907 @@ body.gh-ult-tint-super::after { background: radial-gradient(circle at 50% 45%, r
   font-size: 11px;
   color: #2fa06a;
   min-height: 60px;
+}
+
+
+/* ============ 原版宝可梦重构新增样式：系列卡包 / 双属性 / 动态精灵 / 进化弹窗 / 全国图鉴 ============ */
+
+/* 9 大世代系列卡包选择栏 */
+.bb-series-bar {
+  position: relative;
+  z-index: 9;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-width: 960px;
+  margin: 4px auto 10px;
+  padding: 0 12px;
+}
+.bb-series-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 999px;
+  border: 1.5px solid color-mix(in srgb, var(--border, #d8d4cc) 80%, transparent);
+  background: color-mix(in srgb, var(--card, #fff) 86%, transparent);
+  color: var(--foreground, #2c2824);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+.bb-series-pill:hover {
+  transform: translateY(-1px);
+}
+.bb-series-pill.is-on {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+.bb-series-pill small {
+  font-size: 10px;
+  font-weight: 500;
+  opacity: 0.72;
+}
+.bb-series-icon {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+
+/* 卡面双属性徽章组 */
+.bb-type-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.bb-type-group .bb-attr {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 1.5;
+  font-weight: 700;
+}
+
+/* 动态精灵在草地中的自适应展示 */
+.gh-pet.is-ground .bb-sprite-img.is-animated {
+  max-height: 92px;
+  width: auto;
+  max-width: 100%;
+  margin: 0 auto;
+  object-fit: contain;
+}
+
+/* 招式特效扩散光环 & 大招横幅 */
+.gh-fx-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 68px;
+  height: 68px;
+  margin: -34px 0 0 -34px;
+  border-radius: 999px;
+  border: 3px solid #ffd93d;
+  pointer-events: none;
+  z-index: 8;
+}
+.gh-ult-banner {
+  position: absolute;
+  left: 50%;
+  top: -12px;
+  transform: translateX(-50%);
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--ult-c, #ff6b35);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  letter-spacing: 0.04em;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+  z-index: 25;
+}
+
+/* 招式菜单属性点与威力 */
+.gh-mv-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.gh-mv-meta {
+  margin-left: auto;
+  font-size: 10px;
+  opacity: 0.7;
+  padding-left: 6px;
+}
+
+/* 宝可梦头顶可进化金色徽章 */
+.gh-evo-badge {
+  position: absolute;
+  left: 50%;
+  top: -22px;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1.5px solid #f59e0b;
+  background: linear-gradient(135deg, #fef08a, #fbbf24);
+  color: #78350f;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  z-index: 16;
+  box-shadow: 0 3px 10px rgba(245, 158, 11, 0.4);
+  animation: ghEvoPulse 1.4s ease-in-out infinite;
+}
+@keyframes ghEvoPulse {
+  0%, 100% { transform: translateX(-50%) translateY(0); }
+  50% { transform: translateX(-50%) translateY(-4px); }
+}
+.gh-menu-item.is-evo {
+  background: linear-gradient(135deg, #fef3c7, #fde68a);
+  color: #92400e;
+  font-weight: 700;
+}
+
+/* 分歧进化选择弹窗 */
+.bb-evo-modal {
+  width: min(620px, 94vw);
+  max-height: 84vh;
+  overflow: auto;
+  border-radius: 18px;
+  background: var(--card, #fff);
+  border: 1px solid var(--border, #e5e0d8);
+  padding: 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.22);
+}
+.bb-evo-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+.bb-evo-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 8px;
+  border-radius: 14px;
+  border: 1.5px solid var(--border, #e5e0d8);
+  background: var(--background, #faf8f4);
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.bb-evo-choice:hover {
+  transform: translateY(-2px);
+  border-color: #f59e0b;
+  box-shadow: 0 8px 20px rgba(245, 158, 11, 0.18);
+}
+.bb-evo-choice-img {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+}
+.bb-evo-choice-types {
+  display: flex;
+  gap: 4px;
+}
+.bb-evo-choice-types i {
+  font-style: normal;
+  font-size: 10px;
+  color: #fff;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+.bb-evo-choice small {
+  font-size: 11px;
+  color: var(--muted-foreground, #777);
+  text-align: center;
+}
+
+/* ============ 全国图鉴（1,025 只）增强样式 ============ */
+.dex-shiny-count {
+  margin-left: 10px;
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 700;
+  color: #d97706;
+  background: #fef3c7;
+  padding: 2px 8px;
+  border-radius: 999px;
+  vertical-align: middle;
+}
+.dex-search-wrap {
+  flex-shrink: 0;
+}
+.dex-search {
+  width: min(320px, 100%);
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border, #dcd7ce);
+  background: var(--card, #fff);
+  color: var(--foreground, #222);
+  font-size: 13px;
+  outline: none;
+}
+.dex-search:focus {
+  border-color: var(--primary, #4eb83e);
+}
+
+.dex-gen-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.dex-gen-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border, #e2ddd4);
+  background: var(--card, #fff);
+  color: var(--foreground, #333);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.dex-gen-tab small {
+  font-size: 11px;
+  opacity: 0.68;
+}
+
+.dex-pager-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0;
+  font-size: 12px;
+  color: var(--muted-foreground, #666);
+}
+.dex-pager-bar.is-bottom {
+  justify-content: center;
+  margin-top: 20px;
+}
+.dex-pager-bar button,
+.dex-pager-btns button {
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border, #dcd7ce);
+  background: var(--card, #fff);
+  color: var(--foreground, #222);
+  font-size: 12px;
+  cursor: pointer;
+}
+.dex-pager-bar button:disabled,
+.dex-pager-btns button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.dex-pager-btns {
+  display: flex;
+  gap: 6px;
+}
+.dex-cell-shiny {
+  font-style: normal;
+  color: #f59e0b;
+}
+
+/* 图鉴详情宽面板 */
+.dex-detail-panel.is-wide {
+  width: min(860px, 95vw);
+  max-height: 90vh;
+  overflow-y: auto;
+  grid-template-columns: minmax(220px, 260px) 1fr;
+}
+@media (max-width: 720px) {
+  .dex-detail-panel.is-wide {
+    grid-template-columns: 1fr;
+  }
+}
+.dex-detail-top-id {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-bottom: 6px;
+}
+.dex-gen-pill {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--secondary, #f2efe9);
+  color: var(--muted-foreground, #666);
+}
+.dex-detail-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 180px;
+  height: 180px;
+}
+.dex-detail-stage .gh-pet-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 156px;
+  height: 156px;
+}
+.dex-detail-stage img {
+  max-width: 150px;
+  max-height: 150px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+.dex-form-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 8px;
+}
+.dex-form-tabs button {
+  padding: 3px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border, #ddd);
+  background: var(--background, #faf8f4);
+  font-size: 11px;
+  cursor: pointer;
+}
+.dex-form-tabs button.is-on {
+  border-color: var(--primary, #4eb83e);
+  background: color-mix(in srgb, var(--primary, #4eb83e) 15%, transparent);
+  font-weight: 700;
+}
+.dex-hw {
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--muted-foreground, #777);
+}
+.dex-detail-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dex-detail-title-row h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.dex-detail-title-row h2 small {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted-foreground, #888);
+}
+
+.dex-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  margin-bottom: 6px;
+  color: var(--muted-foreground, #666);
+}
+.dex-section-head b {
+  color: var(--foreground, #222);
+}
+
+/* 六维种族值条 */
+.dex-stats {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--secondary, #f3f0ea) 60%, transparent);
+}
+.dex-stat-row {
+  display: grid;
+  grid-template-columns: 36px 32px 1fr;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  margin: 4px 0;
+}
+.dex-stat-row b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.dex-stat-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border, #ddd) 65%, transparent);
+  overflow: hidden;
+}
+.dex-stat-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+/* 可视化进化树 */
+.dex-evo-chain {
+  margin-top: 12px;
+}
+.dex-evo-levels {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 6px 2px;
+}
+.dex-evo-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.dex-evo-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border, #e2ddd4);
+  background: var(--card, #fff);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+.dex-evo-node:hover {
+  transform: translateY(-1px);
+  border-color: var(--primary, #4eb83e);
+}
+.dex-evo-node.is-cur {
+  border-color: var(--primary, #4eb83e);
+  background: color-mix(in srgb, var(--primary, #4eb83e) 12%, transparent);
+  font-weight: 700;
+}
+.dex-evo-cond {
+  font-style: normal;
+  font-size: 10px;
+  color: var(--muted-foreground, #777);
+  max-width: 90px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dex-evo-thumb {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+
+/* 图鉴内可点击试放招式 */
+.dex-moves-block {
+  margin-top: 12px;
+}
+.dex-move-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e2ddd4);
+  background: var(--card, #fff);
+  color: var(--foreground, #222);
+  font-size: 12px;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+.dex-move-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+}
+.dex-mv-type {
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+}
+.dex-move-btn small {
+  font-size: 10px;
+  color: var(--muted-foreground, #777);
+}
+
+/* 18 属性招式 SVG 特效舞台（覆盖在宠物居中，不裁切） */
+.gh-fx-stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 260px;
+  height: 220px;
+  transform: translate(-50%, -50%);
+  overflow: visible;
+  pointer-events: none;
+  z-index: 30;
+}
+
+/* Canvas 2D 柔光粒子特效画布 */
+.gh-fx-canvas {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 280px;
+  height: 220px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 32;
+}
+
+/* 原版叫声按钮栏 */
+.dex-cry-bar {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.dex-cry-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border, #dcd7ce);
+  background: var(--background, #faf8f4);
+  color: var(--foreground, #222);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+.dex-cry-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--primary, #4eb83e);
+}
+
+/* 历代图鉴文案切换 */
+.dex-flavor-box {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--secondary, #f3f0ea) 55%, transparent);
+}
+.dex-flavor-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 5px;
+}
+.dex-flavor-tabs button {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border, #ddd);
+  background: var(--card, #fff);
+  font-size: 10px;
+  cursor: pointer;
+}
+.dex-flavor-tabs button.is-on {
+  border-color: var(--primary, #4eb83e);
+  background: color-mix(in srgb, var(--primary, #4eb83e) 16%, transparent);
+  font-weight: 700;
+}
+
+/* 百科三分页 */
+.dex-subtabs {
+  display: flex;
+  gap: 6px;
+  margin: 12px 0 8px;
+  border-bottom: 1px solid var(--border, #e5e0d8);
+  padding-bottom: 6px;
+}
+.dex-subtabs button {
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted-foreground, #666);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dex-subtabs button.is-on {
+  border-color: var(--border, #dcd7ce);
+  background: var(--card, #fff);
+  color: var(--foreground, #222);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+}
+
+/* 特性卡片 */
+.dex-abilities {
+  margin-top: 6px;
+}
+.dex-ability-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 6px;
+}
+.dex-ability-item {
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e5e0d8);
+  background: var(--background, #faf8f4);
+}
+.dex-ability-item.is-hidden {
+  border-style: dashed;
+  border-color: #d97706;
+  background: rgba(254, 243, 199, 0.32);
+}
+.dex-ab-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.dex-ab-head em {
+  font-style: normal;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #b45309;
+  font-weight: 700;
+}
+.dex-ability-item small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted-foreground, #666);
+}
+
+/* 属性相性表 */
+.dex-matchup {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--secondary, #f3f0ea) 55%, transparent);
+}
+.dex-mu-row {
+  display: grid;
+  grid-template-columns: 74px 1fr;
+  align-items: start;
+  gap: 8px;
+}
+.dex-mu-label {
+  font-size: 11px;
+  font-weight: 700;
+  padding-top: 2px;
+}
+.dex-mu-row.is-danger .dex-mu-label { color: #dc2626; }
+.dex-mu-row.is-warn .dex-mu-label { color: #ea580c; }
+.dex-mu-row.is-good .dex-mu-label { color: #16a34a; }
+.dex-mu-row.is-great .dex-mu-label { color: #059669; }
+.dex-mu-row.is-immune .dex-mu-label { color: #6366f1; }
+.dex-mu-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.dex-mu-chips i {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+/* 培育与生态档案网格 */
+.dex-breed-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+@media (max-width: 560px) {
+  .dex-breed-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.dex-breed-cell {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e5e0d8);
+  background: var(--background, #faf8f4);
+}
+.dex-breed-cell span {
+  display: block;
+  font-size: 10px;
+  color: var(--muted-foreground, #777);
+}
+.dex-breed-cell b {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+}
+
+/* 完整升级招式表 */
+.dex-learn-table {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 310px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.dex-learn-row {
+  display: grid;
+  grid-template-columns: 44px 44px 1fr 36px 56px 56px 46px;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border, #e5e0d8);
+  background: var(--card, #fff);
+  color: var(--foreground, #222);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.dex-learn-row:hover {
+  border-color: var(--primary, #4eb83e);
+  background: color-mix(in srgb, var(--primary, #4eb83e) 8%, var(--card, #fff));
+}
+.dex-lv {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--muted-foreground, #666);
+}
+.dex-learn-name {
+  font-size: 12px;
+}
+.dex-learn-cat,
+.dex-learn-num {
+  color: var(--muted-foreground, #666);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============ 双宇宙切换胶囊（宝可梦 / 数码宝贝）与数码宝贝立绘适配 ============ */
+.dex-universe-bar {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.dex-universe-bar.is-compact {
+  position: relative;
+  z-index: 9;
+  margin: 2px auto 8px;
+}
+.dex-universe-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border, #dcd7ce);
+  background: color-mix(in srgb, var(--card, #fff) 88%, transparent);
+  color: var(--foreground, #2c2824);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.dex-universe-pill:hover {
+  transform: translateY(-1px);
+}
+.dex-universe-pill small {
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.72;
+}
+.dex-universe-pill.is-on.is-pk {
+  border-color: #e05246;
+  background: rgba(224, 82, 70, 0.12);
+  color: #c83a2e;
+  box-shadow: 0 4px 14px rgba(224, 82, 70, 0.16);
+}
+.dex-universe-pill.is-on.is-dm {
+  border-color: #2f9fe0;
+  background: rgba(47, 159, 224, 0.12);
+  color: #1d7db8;
+  box-shadow: 0 4px 14px rgba(47, 159, 224, 0.16);
+}
+
+/* 数码宝贝官网立绘为白底方图，叠加柔和圆角与正片叠底感在浅色卡片上更融合 */
+.dm-thumb-img {
+  border-radius: 8px;
+  object-fit: cover;
+}
+.dm-thumb-img.is-locked-dm {
+  filter: grayscale(0.85) opacity(0.45);
+}
+.dm-detail-img {
+  border-radius: 14px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+}
+
+/* 数码宝贝去白底融合 + 活体呼吸踏步动画 + 动态地面阴影 */
+.dm-blend {
+  mix-blend-mode: multiply;
+  box-shadow: none !important;
+  border-radius: 10px;
+}
+.dm-alive-body {
+  animation: dmAliveBreath 2.35s ease-in-out infinite;
+  transform-origin: 50% 88%;
+}
+@keyframes dmAliveBreath {
+  0%, 100% {
+    transform: translateY(0) scaleX(1) scaleY(1) rotate(0deg);
+  }
+  25% {
+    transform: translateY(-6px) scaleX(0.97) scaleY(1.04) rotate(-1.6deg);
+  }
+  50% {
+    transform: translateY(1px) scaleX(1.035) scaleY(0.965) rotate(0deg);
+  }
+  75% {
+    transform: translateY(-5px) scaleX(0.975) scaleY(1.035) rotate(1.6deg);
+  }
+}
+.dm-ground-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  width: 82px;
+  height: 14px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.22) 0%, rgba(0, 0, 0, 0) 72%);
+  pointer-events: none;
+  animation: dmShadowPulse 2.35s ease-in-out infinite;
+}
+@keyframes dmShadowPulse {
+  0%, 100% { transform: translateX(-50%) scale(1); opacity: 0.85; }
+  25%, 75% { transform: translateX(-50%) scale(0.8); opacity: 0.45; }
+  50% { transform: translateX(-50%) scale(1.06); opacity: 0.95; }
+}
+
+/* 数码宝贝真实官方前后进化树 */
+.dm-evo-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dm-evo-group {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--secondary, #f3f0ea) 55%, transparent);
+}
+.dm-evo-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted-foreground, #666);
+  margin-bottom: 6px;
+}
+.dm-evo-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* 数码宝贝主机级 3D 透明建模渲染图样式 */
+.dm-3d-img {
+  object-fit: contain;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.18));
+}
+.dm-3d-tag {
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 800;
+  color: #2563eb;
+  background: rgba(37, 99, 235, 0.12);
+  padding: 0 4px;
+  border-radius: 4px;
+  margin-left: 3px;
 }

@@ -3,15 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 
 import { InteractiveSpirit } from "@/components/blindbag/InteractiveSpirit";
 import { GARDEN_MAX, readGarden } from "@/lib/blindbag/collection";
-import { careOf, growthOf, loadCareMap, stageOf, stageSpirit } from "@/lib/blindbag/evolution";
-import { spiritById } from "@/lib/blindbag/spirits";
+import { digimonById, isDigimonId } from "@/lib/blindbag/digimon";
+import { careOf, growthOf, loadCareMap, loadShinySet, resolveEvoState } from "@/lib/blindbag/evolution";
 import { api } from "@/lib/api";
 
 /**
- * 首页花园放养层：从仓库「放花园」的宠物会站在这里。
- *
- * 直接复用 InteractiveSpirit 的 ground 模式——可以拖、能放招、
- * 摸头加亲密度、随季节换装，跟盲袋页草地是同一套活体逻辑。
+ * 首页花园放养层：从仓库「放花园」的宝可梦会在这里动态漫步、放招、互动。
  */
 
 interface MineItem {
@@ -27,20 +24,17 @@ export function GardenPets() {
   const [ids, setIds] = useState<string[]>(readGarden);
   const [bounds, setBounds] = useState<{ w: number; h: number } | null>(null);
 
-  /* 仓库那边的变动实时同步过来 */
   useEffect(() => {
     const on = () => setIds(readGarden());
     window.addEventListener("gh-garden-change", on);
     return () => window.removeEventListener("gh-garden-change", on);
   }, []);
 
-  /* 花园插画是等比缩放的 SVG，容器尺寸变化时把宠物夹回边界 */
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
     const measure = () => {
       const r = el.getBoundingClientRect();
-      // 边界向下延一段：让宠物脚踩到花园插画的地面线，而不是悬在半空
       setBounds({ w: r.width, h: r.height + 44 });
     };
     measure();
@@ -69,31 +63,50 @@ export function GardenPets() {
     retry: 0,
     staleTime: 120_000,
   });
+
   const drawCounts = useMemo(
     () => Object.fromEntries((mineData?.items ?? []).map((item) => [item.sprite_id, item.draws])),
     [mineData],
   );
-
-  const pets = ids.map((id) => spiritById(id)).filter(Boolean);
+  const shinySet = useMemo(loadShinySet, []);
 
   return (
     <div ref={wrapRef} className="gh-garden-pets" aria-hidden>
-      {pets.slice(0, GARDEN_MAX).map((spirit, index) => {
-        const id = spirit!.id;
+      {ids.slice(0, GARDEN_MAX).map((id, index) => {
+        if (isDigimonId(id)) {
+          const dm = digimonById(id);
+          if (!dm) return null;
+          return (
+            <InteractiveSpirit
+              key={id}
+              digimon={dm}
+              mode="ground"
+              seed={`${id}-garden`}
+              size={76}
+              bounds={bounds}
+              x0={bounds ? bounds.w * (0.16 + 0.22 * ((index % GARDEN_MAX) + 0.5)) : undefined}
+              spawnDelay={index * 220}
+              isFinal
+            />
+          );
+        }
         const careMap = loadCareMap();
-        const stage = stageOf(growthOf(drawCounts[id] ?? 0, careMap[id]?.total ?? careOf(id)));
-        const staged = stageSpirit(spirit!, stage);
+        const g = growthOf(drawCounts[id] ?? 0, careMap[id]?.total ?? careOf(id));
+        const evo = resolveEvoState(id, g);
+        if (!evo) return null;
         return (
           <InteractiveSpirit
             key={id}
-            spirit={staged}
+            spirit={evo.pokemon}
             mode="ground"
             seed={`${id}-garden`}
-            size={72}
-            stage={stage}
+            size={76}
+            shiny={shinySet.has(evo.pokemon.dexId) || shinySet.has(evo.pokemon.root)}
             bounds={bounds}
             x0={bounds ? bounds.w * (0.16 + 0.22 * ((index % GARDEN_MAX) + 0.5)) : undefined}
             spawnDelay={index * 220}
+            evoKey={evo.pokemon.dexId}
+            isFinal={evo.pokemon.evos.length === 0}
           />
         );
       })}
