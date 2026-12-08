@@ -2,8 +2,12 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
 import {
   Bot,
+  Code2,
   FileText,
+  Film,
+  FolderKanban,
   Gift,
+  GraduationCap,
   Home,
   LayoutDashboard,
   ListTodo,
@@ -11,6 +15,7 @@ import {
   NotebookPen,
   Settings,
   Smartphone,
+  Sparkles,
 } from "lucide-react";
 
 import { KoraLogo } from "@/components/BrandLogo";
@@ -21,6 +26,11 @@ import { cn } from "@/lib/utils";
 const NAV_ITEMS = [
   { to: "/admin", label: "总览", hint: "Overview", icon: LayoutDashboard, end: true },
   { to: "/admin/chat", label: "Bot 指挥台", hint: "Agents", icon: Bot, end: false },
+  { to: "/admin/projects", label: "项目管理", hint: "Kanban", icon: FolderKanban, end: false },
+  { to: "/admin/digests", label: "复盘总结", hint: "Digest", icon: Sparkles, end: false },
+  { to: "/admin/learning", label: "学习空间", hint: "Learn", icon: GraduationCap, end: false },
+  { to: "/admin/media", label: "创作画室", hint: "Media", icon: Film, end: false },
+  { to: "/admin/coding", label: "编码 Agent", hint: "Code", icon: Code2, end: false },
   { to: "/admin/notes", label: "笔记知识库", hint: "Notes", icon: NotebookPen, end: false },
   { to: "/admin/todos", label: "任务待办", hint: "Tasks", icon: ListTodo, end: false },
   { to: "/admin/posts", label: "文章发布", hint: "Posts", icon: FileText, end: false },

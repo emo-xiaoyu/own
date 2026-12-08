@@ -25,9 +25,14 @@ import { PostDetailPage } from "@/pages/public/PostDetailPage";
 import { MobileBotPage } from "@/pages/mobile/MobileBotPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { ChatPage } from "@/pages/admin/ChatPage";
+import { CodingAgentPage } from "@/pages/admin/CodingAgentPage";
 import { DashboardPage } from "@/pages/admin/DashboardPage";
+import { DigestsPage } from "@/pages/admin/DigestsPage";
+import { LearningPage } from "@/pages/admin/LearningPage";
+import { MediaStudioPage } from "@/pages/admin/MediaStudioPage";
 import { NotesPage } from "@/pages/admin/NotesPage";
 import { PostsPage } from "@/pages/admin/PostsPage";
+import { ProjectsPage } from "@/pages/admin/ProjectsPage";
 import { SettingsPage } from "@/pages/admin/SettingsPage";
 import { TodosPage } from "@/pages/admin/TodosPage";
 
@@ -91,6 +96,11 @@ export default function App() {
                 <Route path="/admin" element={<DashboardPage />} />
                 <Route path="/admin/notes" element={<NotesPage />} />
                 <Route path="/admin/todos" element={<TodosPage />} />
+                <Route path="/admin/projects" element={<ProjectsPage />} />
+                <Route path="/admin/digests" element={<DigestsPage />} />
+                <Route path="/admin/learning" element={<LearningPage />} />
+                <Route path="/admin/media" element={<MediaStudioPage />} />
+                <Route path="/admin/coding" element={<CodingAgentPage />} />
                 <Route path="/admin/posts" element={<PostsPage />} />
                 <Route path="/admin/chat" element={<ChatPage />} />
                 <Route path="/admin/settings" element={<SettingsPage />} />

@@ -9,11 +9,16 @@ from app.api import (
     auth,
     blindbox,
     chat,
+    coding,
+    digests,
     garden,
     knowledge,
+    learning,
+    media,
     notes,
     posts,
     profile,
+    projects,
     quotes,
     todos,
 )
@@ -63,6 +68,11 @@ for router in (
     ai_settings.router,
     quotes.router,
     blindbox.router,
+    projects.router,
+    digests.router,
+    learning.router,
+    media.router,
+    coding.router,
 ):
     app.include_router(router, prefix="/api")
 

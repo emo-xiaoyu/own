@@ -9,10 +9,29 @@ from app.models.memory import AgentMemory
 from app.models.daily_quote import DailyQuote
 from app.models.blindbox import BlindboxDraw
 from app.models.garden_plant import GardenPlant
+from app.models.project import Project, ProjectTask
+from app.models.digest import Digest
+from app.models.learning import LearningItem
+from app.models.media_job import MediaJob
+from app.models.coding_task import CodingTask
 
 __all__ = [
-    "User", "Profile", "Post", "Note", "Todo",
-    "ChatSession", "ChatMessage", "AIConfig", "AgentMemory", "DailyQuote",
+    "User",
+    "Profile",
+    "Post",
+    "Note",
+    "Todo",
+    "ChatSession",
+    "ChatMessage",
+    "AIConfig",
+    "AgentMemory",
+    "DailyQuote",
     "BlindboxDraw",
     "GardenPlant",
+    "Project",
+    "ProjectTask",
+    "Digest",
+    "LearningItem",
+    "MediaJob",
+    "CodingTask",
 ]
