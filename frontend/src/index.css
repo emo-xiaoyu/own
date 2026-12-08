@@ -5,49 +5,48 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * 「暖房 GREENHOUSE」主题 —— 植物图鉴式浅色
- * 基础 = 春季调色；html.season-xx 按季换装；html.dark = 夜园（放最后，同特异性下后声明者胜）
- * 语义变量供全站 Tailwind 类使用；--gh-* 供温室专属组件使用
+ * 「NEXUS OS」现代极简个人智能工作台主题
+ * 浅色（默认）：Linear / Raycast 质感纯净灰白 + 靛蓝主色
+ * 暗色（html.dark）：深空石墨黑 + 霓虹靛紫点缀
+ * 保留 --gh-* 语义别名以平滑兼容存量子页面与盲盒/图鉴模块
  */
 :root {
-  /* 春 · 万物生 */
-  --background: #faf6ed;
-  --foreground: #33402b;
-  --card: #fffdf6;
-  --card-foreground: #33402b;
-  --popover: #fffdf6;
-  --popover-foreground: #33402b;
-  --primary: #4c6b38;
-  --primary-foreground: #faf6ed;
-  --secondary: #e4edd6;
-  --secondary-foreground: #3d5230;
-  --muted: #efe9da;
-  --muted-foreground: #75816a;
-  --accent: #eae5d2;
-  --accent-foreground: #3d5230;
-  --destructive: #bf4236;
-  --destructive-foreground: #fffdf6;
-  --success: #5f8a6b;
-  --warning: #d9a036;
-  --border: #e3d9c2;
-  --input: #d9cdb2;
-  --ring: #4c6b38;
+  --background: #fafafa;
+  --foreground: #09090b;
+  --card: #ffffff;
+  --card-foreground: #09090b;
+  --popover: #ffffff;
+  --popover-foreground: #09090b;
+  --primary: #4f46e5;
+  --primary-foreground: #ffffff;
+  --secondary: #f1f5f9;
+  --secondary-foreground: #1e293b;
+  --muted: #f4f4f5;
+  --muted-foreground: #71717a;
+  --accent: #eef2ff;
+  --accent-foreground: #3730a3;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --success: #10b981;
+  --warning: #f59e0b;
+  --border: #e4e4e7;
+  --input: #d4d4d8;
+  --ring: #4f46e5;
 
-  /* 温室专属色 */
-  --gh-leaf: #6f8f52;
-  --gh-leaf-deep: #4c6b38;
-  --gh-leaf-soft: #e4edd6;
-  --gh-bloom: #e7a2b8;
-  --gh-bloom-soft: #f7e3e9;
-  --gh-sky: #8fb4c9;
-  --gh-sky-soft: #e3eef4;
-  --gh-terra: #ce7a4e;
-  --gh-terra-soft: #f4e3d5;
-  --gh-soil: #c9ae85;
-  --gh-soil-soft: #efe4cf;
-  --gh-gold: #d9b45b;
+  /* 语义兼容别名 */
+  --gh-leaf: #10b981;
+  --gh-leaf-deep: #4f46e5;
+  --gh-leaf-soft: #eef2ff;
+  --gh-bloom: #8b5cf6;
+  --gh-bloom-soft: #f5f3ff;
+  --gh-sky: #0ea5e9;
+  --gh-sky-soft: #e0f2fe;
+  --gh-terra: #f59e0b;
+  --gh-terra-soft: #fef3c7;
+  --gh-soil: #71717a;
+  --gh-soil-soft: #f4f4f5;
+  --gh-gold: #eab308;
 
-  /* 兼容旧类名（全站 jade/apricot 引用平移到 叶绿/土陶） */
   --jade: var(--gh-leaf);
   --jade-soft: var(--gh-leaf-soft);
   --apricot: var(--gh-terra);
@@ -55,171 +54,42 @@
   --radius: 0.75rem;
 }
 
-/* 四季 = 四套完全不同的页面气质（大改，不是微调）：
-   春·樱花粉×嫩绿 / 夏·海洋青×热带绿 / 秋·琥珀橘×柿红 / 冬·冰蓝×雪白 */
-html.season-spring {
-  --background: #fdf0ed;
-  --foreground: #4a3a33;
-  --card: #fffaf6;
-  --card-foreground: #4a3a33;
-  --popover: #fffaf6;
-  --popover-foreground: #4a3a33;
-  --primary: #d95f85;
-  --primary-foreground: #fff6f2;
-  --secondary: #fbe3e3;
-  --secondary-foreground: #a4425e;
-  --muted: #f6e8e0;
-  --muted-foreground: #8d7a6e;
-  --accent: #f9e9e0;
-  --accent-foreground: #a4425e;
-  --border: #f0dcd2;
-  --input: #e8d0c6;
-  --ring: #d95f85;
-  --gh-leaf: #8fae5f;
-  --gh-leaf-deep: #5d8547;
-  --gh-leaf-soft: #e8f2d8;
-  --gh-bloom: #f4a0bc;
-  --gh-bloom-soft: #fde8ee;
-  --gh-sky: #8fb4c9;
-  --gh-sky-soft: #e6f1f6;
-  --gh-terra: #ce7a4e;
-  --gh-terra-soft: #f4e3d5;
-  --gh-soil: #c9ae85;
-  --gh-soil-soft: #efe4cf;
-  --gh-gold: #d9b45b;
-}
-
-html.season-summer {
-  --background: #eaf5ef;
-  --foreground: #1f3a30;
-  --card: #f7fcf9;
-  --card-foreground: #1f3a30;
-  --popover: #f7fcf9;
-  --popover-foreground: #1f3a30;
-  --primary: #178a64;
-  --primary-foreground: #f0fbf6;
-  --secondary: #d7ede2;
-  --secondary-foreground: #14664b;
-  --muted: #e2efe7;
-  --muted-foreground: #5f8272;
-  --accent: #ddf0e6;
-  --accent-foreground: #14664b;
-  --border: #d0e5d8;
-  --input: #bcdcc9;
-  --ring: #178a64;
-  --gh-leaf: #3d9e6e;
-  --gh-leaf-deep: #178a64;
-  --gh-leaf-soft: #d7ede2;
-  --gh-bloom: #f27fa5;
-  --gh-bloom-soft: #fee7ef;
-  --gh-sky: #58a8cf;
-  --gh-sky-soft: #dff0f8;
-  --gh-terra: #e0763e;
-  --gh-terra-soft: #fce6d4;
-  --gh-soil: #c4a67a;
-  --gh-soil-soft: #ede4cf;
-  --gh-gold: #e8b23e;
-}
-
-html.season-autumn {
-  --background: #fbf1dc;
-  --foreground: #453524;
-  --card: #fef8ea;
-  --card-foreground: #453524;
-  --popover: #fef8ea;
-  --popover-foreground: #453524;
-  --primary: #c26030;
-  --primary-foreground: #fff6e8;
-  --secondary: #f6e5c6;
-  --secondary-foreground: #96521e;
-  --muted: #f3e6cd;
-  --muted-foreground: #8c7a5e;
-  --accent: #f5e3c2;
-  --accent-foreground: #96521e;
-  --border: #ebd9b8;
-  --input: #e0c9a0;
-  --ring: #c26030;
-  --gh-leaf: #c9963e;
-  --gh-leaf-deep: #a06a28;
-  --gh-leaf-soft: #f5e7c8;
-  --gh-bloom: #d97a6e;
-  --gh-bloom-soft: #f9e4de;
-  --gh-sky: #9db3b5;
-  --gh-sky-soft: #e9f0ee;
-  --gh-terra: #c26030;
-  --gh-terra-soft: #f6ddc8;
-  --gh-soil: #bc9060;
-  --gh-soil-soft: #efe0c8;
-  --gh-gold: #e0a23e;
-}
-
-html.season-winter {
-  --background: #edf3f9;
-  --foreground: #2a3c4e;
-  --card: #f8fbfe;
-  --card-foreground: #2a3c4e;
-  --popover: #f8fbfe;
-  --popover-foreground: #2a3c4e;
-  --primary: #3e6f9f;
-  --primary-foreground: #f2f8fd;
-  --secondary: #dce9f3;
-  --secondary-foreground: #2e5a82;
-  --muted: #e4edf4;
-  --muted-foreground: #6d8498;
-  --accent: #dfebf5;
-  --accent-foreground: #2e5a82;
-  --border: #d5e3ee;
-  --input: #c2d6e6;
-  --ring: #3e6f9f;
-  --gh-leaf: #6b8fa8;
-  --gh-leaf-deep: #3e6f9f;
-  --gh-leaf-soft: #dce9f3;
-  --gh-bloom: #b595c4;
-  --gh-bloom-soft: #ede7f3;
-  --gh-sky: #7fa8cf;
-  --gh-sky-soft: #e4eff8;
-  --gh-terra: #9a8066;
-  --gh-terra-soft: #eadfd2;
-  --gh-soil: #a8b0b5;
-  --gh-soil-soft: #e5ecef;
-  --gh-gold: #c2a875;
-}
-
-/* 夜园（暗色）：松针墨绿底，花色微收 */
+/* 暗色模式：深空石墨黑（Linear / Raycast Dark） */
 html.dark {
-  --background: #12170f;
-  --foreground: #e6ebdd;
-  --card: #1a2117;
-  --card-foreground: #e6ebdd;
-  --popover: #1a2117;
-  --popover-foreground: #e6ebdd;
-  --primary: #8fb487;
-  --primary-foreground: #12170f;
-  --secondary: #26331f;
-  --secondary-foreground: #d6e3cc;
-  --muted: #1e2619;
-  --muted-foreground: #a4b097;
-  --accent: #242e1d;
-  --accent-foreground: #d6e3cc;
-  --destructive: #c96a56;
-  --destructive-foreground: #fffdf6;
-  --success: #7fae8a;
-  --warning: #d9b45b;
-  --border: #2a3324;
-  --input: #2f3a27;
-  --ring: #8fb487;
-  --gh-leaf: #7fa878;
-  --gh-leaf-deep: #8fb487;
-  --gh-leaf-soft: #26331f;
-  --gh-bloom: #d8a0b4;
-  --gh-bloom-soft: #33262b;
-  --gh-sky: #7fa3ba;
-  --gh-sky-soft: #24303a;
-  --gh-terra: #d8926b;
-  --gh-terra-soft: #382b21;
-  --gh-soil: #6e6350;
-  --gh-soil-soft: #26221a;
-  --gh-gold: #d0b45f;
+  --background: #09090b;
+  --foreground: #fafafa;
+  --card: #121216;
+  --card-foreground: #fafafa;
+  --popover: #121216;
+  --popover-foreground: #fafafa;
+  --primary: #818cf8;
+  --primary-foreground: #09090b;
+  --secondary: #1e1e26;
+  --secondary-foreground: #e4e4e7;
+  --muted: #18181b;
+  --muted-foreground: #a1a1aa;
+  --accent: #1e1b4b;
+  --accent-foreground: #c7d2fe;
+  --destructive: #ef4444;
+  --destructive-foreground: #fafafa;
+  --success: #34d399;
+  --warning: #fbbf24;
+  --border: #27272a;
+  --input: #27272a;
+  --ring: #818cf8;
+
+  --gh-leaf: #34d399;
+  --gh-leaf-deep: #818cf8;
+  --gh-leaf-soft: #1e1b4b;
+  --gh-bloom: #a78bfa;
+  --gh-bloom-soft: #2e1065;
+  --gh-sky: #38bdf8;
+  --gh-sky-soft: #0c4a6e;
+  --gh-terra: #fbbf24;
+  --gh-terra-soft: #451a03;
+  --gh-soil: #71717a;
+  --gh-soil-soft: #27272a;
+  --gh-gold: #facc15;
 }
 
 @theme inline {

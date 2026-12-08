@@ -2,22 +2,12 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
 
+import { KoraLogo } from "@/components/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { PlantSprite } from "@/components/garden/PlantSprite";
 import { api, errMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-
-function BrandMark({ size = 44 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 30 30" fill="none" aria-hidden>
-      <path d="M4 12 L15 4 L26 12 V26 H4 Z" stroke="var(--gh-leaf-deep)" strokeWidth="2" strokeLinejoin="round" fill="var(--gh-sky-soft)" />
-      <path d="M9 26 V18 M15 26 V16 M21 26 V18" stroke="var(--gh-leaf)" strokeWidth="1.8" strokeLinecap="round" />
-      <circle cx="15" cy="13" r="2.6" fill="var(--gh-bloom)" />
-    </svg>
-  );
-}
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -49,65 +39,51 @@ export function LoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden px-4">
-      <div className="noise-overlay" aria-hidden />
-      {/* 一圈淡绿叶色光晕 */}
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4">
       <div
         aria-hidden
-        className="pointer-events-none absolute -top-40 left-1/2 h-[34rem] w-[34rem] -translate-x-1/2 rounded-full blur-3xl"
-        style={{ background: "color-mix(in srgb, var(--gh-leaf) 14%, transparent)" }}
+        className="pointer-events-none absolute -top-40 left-1/2 h-[32rem] w-[32rem] -translate-x-1/2 rounded-full bg-gradient-to-r from-indigo-500/15 via-violet-500/15 to-fuchsia-500/10 blur-3xl"
       />
 
       <motion.div
-        initial={{ opacity: 0, y: 24 }}
+        initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
         className="relative z-10 grid w-full max-w-3xl overflow-hidden rounded-3xl border border-border bg-card shadow-xl shadow-black/5 md:grid-cols-2"
       >
-        {/* 左：品牌面 */}
-        <div
-          className="relative hidden flex-col items-center justify-center gap-5 p-10 md:flex"
-          style={{ background: "var(--gh-leaf-soft)" }}
-        >
-          <div className="noise-overlay" aria-hidden />
-          <BrandMark />
+        {/* 左：Kora 品牌面 */}
+        <div className="relative hidden flex-col items-center justify-center gap-5 bg-gradient-to-br from-[#0F1324] via-[#121629] to-[#090B12] p-10 text-white md:flex">
+          <KoraLogo size={64} className="rounded-2xl shadow-lg shadow-indigo-500/25" />
           <div className="text-center">
-            <p className="font-display text-2xl font-semibold tracking-wide">园主请进</p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              花园对外敞开，
+            <p className="text-2xl font-bold tracking-wider">Kora</p>
+            <p className="mt-2 text-xs leading-relaxed text-indigo-200/75">
+              个人智能中枢 · 长期记忆 · 多 Agent 协同
               <br />
-              工具房只认一把钥匙。
+              管理你的笔记、项目、开发与创作流
             </p>
           </div>
-          <div className="flex items-end gap-5" aria-hidden>
-            <svg width="26" height="34" viewBox="-14 -70 28 72" className="opacity-90">
-              <PlantSprite state="sprout" windDelay="-0.2s" />
-            </svg>
-            <svg width="32" height="46" viewBox="-14 -70 28 72" className="opacity-90">
-              <PlantSprite state="bud" species="tulip" windDelay="-0.9s" />
-            </svg>
-            <svg width="36" height="60" viewBox="-16 -78 32 82" className="opacity-90">
-              <PlantSprite state="bloom" species="rose" windDelay="-1.6s" />
-            </svg>
-            <svg width="34" height="52" viewBox="-16 -78 32 82" className="opacity-90">
-              <PlantSprite state="bloom" species="daisy" windDelay="-2.3s" />
-            </svg>
-          </div>
-          <p className="font-display text-sm tracking-[0.2em] text-muted-foreground">手植的，都算数</p>
+          <Link
+            to="/m"
+            className="mt-2 rounded-full border border-white/15 bg-white/5 px-4 py-1.5 text-xs text-indigo-200 transition-colors hover:bg-white/10"
+          >
+            📱 切换到手机免安装 H5 端
+          </Link>
         </div>
 
-        {/* 右：表单面 */}
+        {/* 右：登录表单 */}
         <div className="p-8 md:p-10">
           <div className="mb-6 flex items-center gap-3 md:hidden">
-            <BrandMark size={34} />
-            <span className="font-display font-semibold">暖房 GREENHOUSE</span>
+            <KoraLogo size={36} className="rounded-xl" />
+            <span className="text-base font-bold tracking-wider">Kora</span>
           </div>
-          <h1 className="font-display text-xl font-semibold tracking-wide">进工具房</h1>
-          <p className="mt-1 text-sm text-muted-foreground">园主模式 · 农事台 / 苗圃 / 园丁</p>
+          <h1 className="text-xl font-bold tracking-tight">登录 Kora 工作台</h1>
+          <p className="mt-1 text-xs text-muted-foreground">
+            个人指挥中心 · Bot / 知识库 / 任务 / 文章
+          </p>
 
           <form onSubmit={onSubmit} className="mt-6 space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="username">园主名号</Label>
+              <Label htmlFor="username">管理员账号</Label>
               <Input
                 id="username"
                 value={username}
@@ -117,7 +93,7 @@ export function LoginPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="password">钥匙</Label>
+              <Label htmlFor="password">密码</Label>
               <Input
                 id="password"
                 type="password"
@@ -129,14 +105,14 @@ export function LoginPage() {
             </div>
             {error && <p className="text-sm text-destructive">{error}</p>}
             <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? "开门中…" : "开门进工具房"}
+              {loading ? "登录中…" : "进入工作台"}
             </Button>
             <p className="text-center text-xs text-muted-foreground">
               账号在服务端 .env 的 ADMIN_USERNAME / ADMIN_PASSWORD 中配置
             </p>
             <p className="text-center">
               <Link to="/" className="text-xs text-primary hover:underline">
-                ← 不进去了，回花园逛逛
+                ← 返回公开主页
               </Link>
             </p>
           </form>

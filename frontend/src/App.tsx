@@ -10,11 +10,8 @@ import {
 
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { PublicLayout } from "@/components/layout/PublicLayout";
-import { SeasonAmbient, SeasonTransition } from "@/components/garden/SeasonTransition";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { applySeasonClass, useSeason } from "@/lib/season";
-import { applyPhaseClass, useScenePhase } from "@/lib/scene";
 import { ThemeProvider } from "@/lib/theme";
 
 import { BlindBagPage } from "@/pages/public/BlindBagPage";
@@ -25,6 +22,7 @@ import { HomePage } from "@/pages/public/HomePage";
 import { NoteDetailPage } from "@/pages/public/NoteDetailPage";
 import { NotesPage as PublicNotesPage } from "@/pages/public/NotesPage";
 import { PostDetailPage } from "@/pages/public/PostDetailPage";
+import { MobileBotPage } from "@/pages/mobile/MobileBotPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { ChatPage } from "@/pages/admin/ChatPage";
 import { DashboardPage } from "@/pages/admin/DashboardPage";
@@ -63,31 +61,16 @@ function SessionBootstrap() {
   return null;
 }
 
-/** 季节 class 挂到 <html>：公开区和工作台统一换装 */
-function SeasonBoot() {
-  const season = useSeason((s) => s.season);
-  useEffect(() => applySeasonClass(season), [season]);
-  return null;
-}
-
-/** 昼夜相位 class 挂到 <html>：全站天色跟随访客本地时间 */
-function ScenePhaseBoot() {
-  const phase = useScenePhase();
-  useEffect(() => applyPhaseClass(phase), [phase]);
-  return null;
-}
-
 export default function App() {
   return (
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
         <SessionBootstrap />
         <BrowserRouter>
-          <SeasonBoot />
-          <ScenePhaseBoot />
-          <SeasonAmbient />
-          <SeasonTransition />
           <Routes>
+            {/* 免安装手机端 Bot H5 指挥台（独立全屏，适配手机单手操作 / PWA） */}
+            <Route path="/m" element={<MobileBotPage />} />
+
             {/* 公开区 */}
             <Route element={<PublicLayout />}>
               <Route path="/" element={<HomePage />} />

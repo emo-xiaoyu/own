@@ -1,6 +1,119 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <rect width="100" height="100" rx="22" fill="#FAF6ED"/>
-  <path d="M16 42 L50 14 L84 42 V88 H16 Z" stroke="#4C6B38" stroke-width="6" stroke-linejoin="round" fill="#E3EEF4"/>
-  <path d="M33 88 V64 M50 88 V58 M67 88 V64" stroke="#6F8F52" stroke-width="5" stroke-linecap="round"/>
-  <circle cx="50" cy="38" r="8" fill="#E7A2B8"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <!-- 深空黑曜石底座 -->
+    <linearGradient id="k-bg" x1="4" y1="2" x2="60" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#15192E" />
+      <stop offset="50%" stop-color="#0B0E1A" />
+      <stop offset="100%" stop-color="#06080F" />
+    </linearGradient>
+
+    <!-- 角落微光：冷青 + 霓虹紫 -->
+    <radialGradient id="k-glow-tr" cx="82%" cy="18%" r="55%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="k-glow-bl" cx="18%" cy="84%" r="58%">
+      <stop offset="0%" stop-color="#C084FC" stop-opacity="0.3" />
+      <stop offset="100%" stop-color="#C084FC" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- 外层切口光环 -->
+    <linearGradient id="k-ring" x1="12" y1="10" x2="52" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7DD3FC" stop-opacity="0.7" />
+      <stop offset="50%" stop-color="#818CF8" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#F472B6" stop-opacity="0.65" />
+    </linearGradient>
+
+    <!-- 交错折面光带 A（冷青 → 靛蓝 → 深紫） -->
+    <linearGradient id="k-ribbon-a" x1="14" y1="12" x2="50" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#67E8F9" />
+      <stop offset="45%" stop-color="#6366F1" />
+      <stop offset="100%" stop-color="#7C3AED" />
+    </linearGradient>
+
+    <!-- 交错折面光带 B（玫瑰粉 → 薰衣草紫 → 冰蓝） -->
+    <linearGradient id="k-ribbon-b" x1="50" y1="16" x2="14" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F9A8D4" />
+      <stop offset="48%" stop-color="#A855F7" />
+      <stop offset="100%" stop-color="#38BDF8" />
+    </linearGradient>
+
+    <!-- 折面高光棱边 -->
+    <linearGradient id="k-edge" x1="16" y1="16" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.75" />
+      <stop offset="50%" stop-color="#E0E7FF" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.55" />
+    </linearGradient>
+
+    <!-- 核心星芒辉光 -->
+    <radialGradient id="k-core-halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95" />
+      <stop offset="45%" stop-color="#C7D2FE" stop-opacity="0.4" />
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- 玻璃外框高光 -->
+    <linearGradient id="k-rim" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34" />
+      <stop offset="45%" stop-color="#818CF8" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#F472B6" stop-opacity="0.28" />
+    </linearGradient>
+  </defs>
+
+  <!-- 1. 深空玻璃底座 -->
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#k-bg)" />
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#k-glow-tr)" />
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#k-glow-bl)" />
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="15.25" stroke="url(#k-rim)" stroke-width="1.5" />
+
+  <!-- 2. 精密断口轨道环（工业表盘般的负空间张力） -->
+  <path
+    d="M17.5 14.8A22.5 22.5 0 0 1 51.8 24.5"
+    stroke="url(#k-ring)"
+    stroke-width="1.6"
+    stroke-linecap="round"
+  />
+  <path
+    d="M46.5 49.2A22.5 22.5 0 0 1 12.2 39.5"
+    stroke="url(#k-ring)"
+    stroke-width="1.6"
+    stroke-linecap="round"
+  />
+  <!-- 轨道微小定位星点 -->
+  <circle cx="51.2" cy="18.2" r="1.5" fill="#7DD3FC" />
+  <circle cx="12.8" cy="45.8" r="1.5" fill="#F472B6" />
+
+  <!-- 3. 莫比乌斯双光棱：后层弧翼（左下 → 右上） -->
+  <path
+    d="M15.5 42.5C12.8 33.8 17.8 21.8 29.6 15.8C36.6 12.2 44.2 12.8 48.2 16.6C42.4 16.4 35.8 19.6 31.2 25.4C26.4 31.4 24.4 39.2 26.8 45.8C22.2 47.4 17.2 46.2 15.5 42.5Z"
+    fill="url(#k-ribbon-a)"
+  />
+
+  <!-- 4. 莫比乌斯双光棱：前层弧翼（右上 → 左下，形成立体交错） -->
+  <path
+    d="M48.5 21.5C51.2 30.2 46.2 42.2 34.4 48.2C27.4 51.8 19.8 51.2 15.8 47.4C21.6 47.6 28.2 44.4 32.8 38.6C37.6 32.6 39.6 24.8 37.2 18.2C41.8 16.6 46.8 17.8 48.5 21.5Z"
+    fill="url(#k-ribbon-b)"
+  />
+
+  <!-- 5. 棱面高光细线（增强立体雕塑质感） -->
+  <path
+    d="M18.6 39.8C16.8 32.8 20.8 23.2 30.2 18.2C35.2 15.5 40.4 15.2 44.4 16.6"
+    stroke="url(#k-edge)"
+    stroke-width="1.2"
+    stroke-linecap="round"
+  />
+  <path
+    d="M45.4 24.2C47.2 31.2 43.2 40.8 33.8 45.8C28.8 48.5 23.6 48.8 19.6 47.4"
+    stroke="url(#k-edge)"
+    stroke-width="1.2"
+    stroke-linecap="round"
+  />
+
+  <!-- 6. 中心 Aura 悬浮星核 -->
+  <circle cx="32" cy="32" r="10" fill="url(#k-core-halo)" />
+  <path
+    d="M32 23.2L34.4 29.6L40.8 32L34.4 34.4L32 40.8L29.6 34.4L23.2 32L29.6 29.6L32 23.2Z"
+    fill="#FFFFFF"
+  />
+  <circle cx="32" cy="32" r="2.2" fill="#E0E7FF" />
 </svg>

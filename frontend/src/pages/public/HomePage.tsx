@@ -1,351 +1,361 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { motion, useReducedMotion } from "motion/react";
-import { animate } from "animejs";
-import { Droplets, Flower2, Leaf, Send, Sprout } from "lucide-react";
+import { motion } from "motion/react";
+import {
+  ArrowRight,
+  BookOpen,
+  Bot,
+  Code2,
+  Cpu,
+  FileText,
+  Film,
+  Gift,
+  Image as ImageIcon,
+  Layers,
+  NotebookPen,
+  Smartphone,
+  Sparkles,
+  Terminal,
+} from "lucide-react";
 
-import { DailyQuoteCard } from "@/components/garden/DailyQuoteCard";
-import { GardenPets } from "@/components/garden/GardenPets";
-import { HeroArt } from "@/components/garden/HeroArt";
-import { LuckyPrinter } from "@/components/garden/LuckyPrinter";
-import { MessageGarden } from "@/components/garden/MessageGarden";
-import { SpecimenCard } from "@/components/garden/SpecimenCard";
-import { ScrollReveal } from "@/components/motion/ScrollReveal";
-import { gsap, useGSAP } from "@/lib/gsap";
-import { api, type Note, type Post } from "@/lib/api";
+import { api, type Note, type Post, type Profile } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { daysSince, gardenStats, notePlantState } from "@/lib/botany";
 
-/** 标题分段：「长大」要重点装饰 */
-const TITLE_SEGMENTS: Array<{ text: string; em?: boolean }> = [
-  { text: "一座真的会" },
-  { text: "长大", em: true },
-  { text: "的花园" },
+const AGENT_CAPABILITIES = [
+  {
+    icon: Bot,
+    title: "长期资产数字员工",
+    desc: "24/7 在线个人 Bot，具备长期记忆、定时简报与飞书/手机远程操控。",
+    badge: "Personal Bot",
+    color: "text-indigo-500 bg-indigo-500/10",
+  },
+  {
+    icon: Layers,
+    title: "项目管理与总结",
+    desc: "看板推进多线项目，自动聚合每日记录、待办与学习进展。",
+    badge: "Projects & Digest",
+    color: "text-emerald-500 bg-emerald-500/10",
+  },
+  {
+    icon: Code2,
+    title: "跨项目开发 Agent",
+    desc: "连接独立代码仓库与本机 Runner，远程下达编码、修 Bug 与发版任务。",
+    badge: "Coding Agent",
+    color: "text-sky-500 bg-sky-500/10",
+  },
+  {
+    icon: ImageIcon,
+    title: "文生图 & 视频剪辑",
+    desc: "内建生图画室与 FFmpeg 智能剪辑流水线，自动成片与素材管理。",
+    badge: "Media Studio",
+    color: "text-fuchsia-500 bg-fuchsia-500/10",
+  },
 ];
 
 export function HomePage() {
-  const rootRef = useRef<HTMLDivElement>(null);
-  const prefersReduced = useReducedMotion();
-  const [swept, setSwept] = useState(false);
   const token = useAuth((s) => s.token);
+
+  const { data: profile } = useQuery({
+    queryKey: ["public-profile"],
+    queryFn: async () => (await api.get<Profile>("/profile")).data,
+  });
 
   const { data: notes } = useQuery({
     queryKey: ["public-notes"],
     queryFn: async () => (await api.get<Note[]>("/notes/public")).data,
   });
+
   const { data: posts } = useQuery({
     queryKey: ["posts"],
     queryFn: async () => (await api.get<Post[]>("/posts")).data,
   });
 
-  const stats = useMemo(() => gardenStats(notes ?? [], posts ?? []), [notes, posts]);
-  const published = useMemo(
-    () => (posts ?? []).filter((p) => p.status === "published").slice(0, 3),
+  const publishedPosts = useMemo(
+    () => (posts ?? []).filter((p) => p.status === "published").slice(0, 4),
     [posts],
   );
-  const seedlings = useMemo(
-    () => [...(notes ?? [])].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 4),
+
+  const latestNotes = useMemo(
+    () =>
+      [...(notes ?? [])]
+        .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+        .slice(0, 4),
     [notes],
   );
 
-  /* ---------- GSAP：首屏入场时间线 ---------- */
-  useGSAP(
-    () => {
-      if (prefersReduced) return;
-      const tl = gsap.timeline({ delay: 0.1 });
-      tl.from(".gh-overline", { opacity: 0, y: 14, duration: 0.6, ease: "power2.out" })
-        .from(
-          ".gh-char",
-          { yPercent: 118, opacity: 0, stagger: 0.045, duration: 0.75, ease: "back.out(1.6)" },
-          "-=0.3",
-        )
-        .from(".gh-hero-fade", { opacity: 0, y: 26, stagger: 0.1, duration: 0.7, ease: "power3.out" }, "-=0.35");
-    },
-    { scope: rootRef },
-  );
-
-  // 「长大」下划线横扫（等标题逐字落定后）
-  useEffect(() => {
-    if (prefersReduced) {
-      setSwept(true);
-      return;
-    }
-    const t = setTimeout(() => setSwept(true), 900);
-    return () => clearTimeout(t);
-  }, [prefersReduced]);
-
-  /* ---------- anime.js：统计数字滚动 ---------- */
-  useEffect(() => {
-    const els = rootRef.current?.querySelectorAll<HTMLElement>("[data-count]");
-    if (!els) return;
-    els.forEach((el) => {
-      const target = Number(el.dataset.count ?? "0");
-      if (prefersReduced || target === 0) {
-        el.textContent = String(target);
-        return;
-      }
-      const obj = { n: 0 };
-      animate(obj, {
-        n: target,
-        duration: 1300,
-        ease: "out(3)",
-        onUpdate: () => {
-          el.textContent = String(Math.round(obj.n));
-        },
-      });
-    });
-  }, [stats.planted, stats.bloomed, prefersReduced]);
-
-  /* ---------- GSAP：幼苗计量条依次长出 ---------- */
-  useGSAP(
-    () => {
-      if (prefersReduced || !rootRef.current) return;
-      const bars = rootRef.current.querySelectorAll(".gh-meter i");
-      if (!bars.length) return;
-      gsap.set(bars, { scaleX: 0 });
-      gsap.to(bars, {
-        scaleX: 1,
-        duration: 0.9,
-        stagger: 0.12,
-        ease: "power3.out",
-        scrollTrigger: { trigger: ".gh-seed-list", start: "top 85%", once: true },
-      });
-    },
-    { scope: rootRef, dependencies: [seedlings.length, prefersReduced] },
-  );
+  const displayName = profile?.display_name || "Kora";
+  const headline =
+    profile?.headline || "个人智能工作台 · 长期记忆 · 多 Agent 协同指挥中心";
 
   return (
-    <div ref={rootRef} className="relative w-full">
-      <div className="noise-overlay" aria-hidden />
+    <div className="relative overflow-hidden">
+      {/* 背景极简径向微光 */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -top-48 left-1/2 h-[32rem] w-[56rem] -translate-x-1/2 rounded-full bg-gradient-to-r from-indigo-500/12 via-violet-500/10 to-fuchsia-500/10 blur-3xl"
+      />
 
-      {/* ================= Hero ================= */}
-      <section className="relative">
-        <div className="mx-auto grid w-full max-w-5xl items-center gap-10 px-4 pb-10 pt-14 md:grid-cols-[1.05fr_0.95fr] md:pt-20">
-          <div className="text-center md:text-left">
-            <p className="gh-overline text-xs font-semibold tracking-[0.38em] text-primary">GREENHOUSE · 数字暖房</p>
-            <h1 className="font-display mt-5 text-4xl font-bold leading-snug tracking-wide md:text-5xl">
-              {TITLE_SEGMENTS.map((seg) =>
-                seg.em ? (
-                  <span key={seg.text} className={`gh-emphasis ${swept ? "swept" : ""}`}>
-                    {Array.from(seg.text).map((ch, i) => (
-                      <span key={i} className="gh-char inline-block">
-                        {ch}
-                      </span>
-                    ))}
-                  </span>
-                ) : (
-                  <span key={seg.text}>
-                    {Array.from(seg.text).map((ch, i) => (
-                      <span key={i} className="gh-char inline-block">
-                        {ch}
-                      </span>
-                    ))}
-                  </span>
-                ),
-              )}
-            </h1>
-            <p className="gh-hero-fade mx-auto mt-5 max-w-md text-sm leading-relaxed text-muted-foreground md:mx-0 md:text-base">
-              笔记是种子，文章是花。每写下一笔，园子里都会认真长出来——荒了两周的那畦，它自己会知道。
-            </p>
-
-            <div className="gh-hero-fade mt-8 flex flex-wrap justify-center gap-4 md:justify-start">
-              <motion.div whileHover={{ scale: 1.03, y: -2 }} whileTap={{ scale: 0.97 }} transition={{ type: "spring", stiffness: 400, damping: 18 }}>
-                <Link
-                  to="/blog"
-                  className="inline-flex items-center gap-2 rounded-full bg-primary px-7 py-3 text-sm font-medium text-primary-foreground shadow-md shadow-primary/20"
-                >
-                  <Sprout size={15} />
-                  进温室逛逛
-                </Link>
-              </motion.div>
-              <motion.div whileHover={{ scale: 1.03, y: -2 }} whileTap={{ scale: 0.97 }} transition={{ type: "spring", stiffness: 400, damping: 18 }}>
-                <a
-                  href="#gardener"
-                  className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-primary px-7 py-3 text-sm font-medium text-primary transition-colors hover:bg-secondary"
-                >
-                  问问园丁
-                </a>
-              </motion.div>
-            </div>
-
-            <div className="gh-hero-fade mt-9 flex flex-wrap justify-center gap-x-5 gap-y-2 text-[13px] text-muted-foreground md:justify-start">
-              <span className="inline-flex items-center gap-1.5">
-                <Leaf size={14} className="text-primary" />
-                在种 <b className="tabular-nums text-foreground" data-count={stats.planted}>0</b> 株
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Flower2 size={14} style={{ color: "var(--gh-bloom)" }} />
-                开花 <b className="tabular-nums text-foreground" data-count={stats.bloomed}>0</b> 次
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Droplets size={14} style={{ color: "var(--gh-sky)" }} />
-                {stats.thirsty > 0 ? `${stats.thirsty} 株待浇` : "水分充足"}
-              </span>
-            </div>
+      <div className="mx-auto w-full max-w-6xl px-4 pb-20 pt-12 md:pt-16">
+        {/* ================= Hero 指挥门户 ================= */}
+        <motion.section
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: "easeOut" }}
+          className="relative rounded-3xl border border-border bg-card/80 p-7 shadow-sm backdrop-blur-sm md:p-12"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+              Kora Bot Online
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-3 py-1 text-xs text-muted-foreground">
+              <Cpu size={12} />
+              Multi-Agent OS
+            </span>
           </div>
 
-          <div className="relative">
-            <HeroArt />
-            <GardenPets />
-          </div>
-        </div>
-      </section>
-
-      {/* ================= 今日一言 ================= */}
-      <section className="pb-2 pt-2">
-        <div className="mx-auto w-full max-w-5xl px-4">
-          <ScrollReveal y={22}>
-            <DailyQuoteCard />
-          </ScrollReveal>
-        </div>
-      </section>
-
-      {/* ================= 幸运打印机 ================= */}
-      <section className="pb-4 pt-8">
-        <div className="mx-auto w-full max-w-5xl px-4">
-          <ScrollReveal y={22}>
-            <LuckyPrinter />
-          </ScrollReveal>
-        </div>
-      </section>
-
-      {/* ================= 话园 ================= */}
-      <section className="py-14">
-        <div className="mx-auto w-full max-w-5xl px-4">
-          <ScrollReveal y={22}>
-            <MessageGarden />
-          </ScrollReveal>
-        </div>
-      </section>
-
-      {/* ================= 标本馆 ================= */}
-      <section className="py-14">
-        <div className="mx-auto w-full max-w-5xl px-4">
-          <ScrollReveal className="mb-8 flex flex-wrap items-end justify-between gap-4">
+          <div className="mt-6 grid items-end gap-8 md:grid-cols-[1.35fr_0.65fr]">
             <div>
-              <p className="text-xs font-semibold tracking-[0.35em]" style={{ color: "var(--gh-sky)" }}>HERBARIUM · 标本馆</p>
-              <h2 className="font-display mt-2 text-2xl font-semibold tracking-wide md:text-3xl">开过花的，都成了标本</h2>
-              <p className="mt-1 text-sm text-muted-foreground">文章即标本：拉丁学名、采集日期、原产畦俱全</p>
-            </div>
-            <Link to="/blog" className="group inline-flex items-center gap-1 text-sm text-primary hover:underline">
-              全部标本
-              <span className="transition-transform group-hover:translate-x-0.5">→</span>
-            </Link>
-          </ScrollReveal>
-
-          {published.length === 0 ? (
-            <ScrollReveal>
-              <p className="rounded-2xl border border-dashed border-border bg-card/60 p-12 text-center text-sm text-muted-foreground">
-                还没有开过花 —— 去工作台把第一株养成文章
+              <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl md:text-5xl">
+                {displayName}
+                <span className="bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 bg-clip-text text-transparent">
+                  {" "}
+                  Workspace
+                </span>
+              </h1>
+              <p className="mt-4 max-w-2xl text-sm leading-relaxed text-muted-foreground md:text-base">
+                {headline}
               </p>
-            </ScrollReveal>
-          ) : (
-            <div className="grid gap-x-5 gap-y-9 md:grid-cols-3">
-              {published.map((post, i) => (
-                <ScrollReveal key={post.id} delay={i * 0.08} y={36}>
-                  <SpecimenCard post={post} index={i} />
-                </ScrollReveal>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
 
-      {/* ================= 幼苗池 + 园丁小屋 ================= */}
-      <section className="py-14">
-        <div className="mx-auto grid w-full max-w-5xl gap-5 px-4 md:grid-cols-2">
-          {/* 幼苗池 */}
-          <ScrollReveal y={32} className="h-full">
-            <div className="h-full rounded-2xl border border-border bg-card p-6">
-              <p className="text-xs font-semibold tracking-[0.35em]" style={{ color: "var(--gh-leaf)" }}>SEEDLINGS · 幼苗池</p>
-              <h3 className="font-display mt-2 mb-3 text-xl font-semibold">刚种下的想法</h3>
-              {seedlings.length === 0 ? (
-                <p className="py-8 text-center text-sm text-muted-foreground">苗床空着，等一粒种子</p>
-              ) : (
-                <div className="gh-seed-list">
-                  {seedlings.map((n) => {
-                    const state = notePlantState(n);
-                    const pct = n.is_public ? 100 : Math.min(92, 10 + daysSince(n.created_at) * 8);
-                    const label =
-                      state === "wilted"
-                        ? `缺水 ${daysSince(n.updated_at)} 天`
-                        : state === "bloom"
-                          ? "已开花"
-                          : state === "sprout"
-                            ? "刚播种"
-                            : `生长第 ${Math.max(1, daysSince(n.created_at))} 天`;
-                    return (
-                      <Link
-                        key={n.id}
-                        to={`/notes/${n.id}`}
-                        className="flex items-center gap-3 border-b border-dashed border-border py-3 last:border-none hover:bg-accent/40"
-                      >
-                        <Sprout size={16} className={state === "wilted" ? "text-muted-foreground" : "text-primary"} />
-                        <span className="min-w-0 flex-1">
-                          <b className="block truncate text-sm font-medium">{n.title}</b>
-                          <small className="text-xs text-muted-foreground">{label}</small>
-                        </span>
-                        <span className="gh-meter" aria-hidden>
-                          <i style={{ width: `${pct}%` }} />
-                        </span>
-                      </Link>
-                    );
-                  })}
+              <div className="mt-7 flex flex-wrap gap-3">
+                <Link
+                  to={token ? "/admin/chat" : "/login"}
+                  className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground shadow-sm shadow-primary/25 transition-opacity hover:opacity-90"
+                >
+                  <Terminal size={16} />
+                  {token ? "进入 Bot 指挥台" : "登录工作台"}
+                </Link>
+                <Link
+                  to="/m"
+                  className="inline-flex items-center gap-2 rounded-xl border border-border bg-background px-5 py-2.5 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-accent"
+                >
+                  <Smartphone size={16} className="text-primary" />
+                  手机 H5 操控端
+                </Link>
+                <Link
+                  to="/bag"
+                  className="inline-flex items-center gap-2 rounded-xl border border-border bg-background px-5 py-2.5 text-sm font-medium text-foreground transition-colors hover:border-amber-500/40 hover:bg-amber-500/5"
+                >
+                  <Gift size={16} className="text-amber-500" />
+                  3D 盲盒乐园
+                </Link>
+              </div>
+            </div>
+
+            {/* 实时数据概览卡 */}
+            <div className="grid grid-cols-3 gap-3 rounded-2xl border border-border/80 bg-background/70 p-4 text-center">
+              <div>
+                <div className="text-2xl font-bold tracking-tight text-foreground">
+                  {publishedPosts.length}
                 </div>
+                <div className="mt-0.5 text-[11px] text-muted-foreground">公开文章</div>
+              </div>
+              <div className="border-x border-border/80">
+                <div className="text-2xl font-bold tracking-tight text-foreground">
+                  {(notes ?? []).length}
+                </div>
+                <div className="mt-0.5 text-[11px] text-muted-foreground">知识笔记</div>
+              </div>
+              <div>
+                <div className="text-2xl font-bold tracking-tight text-primary">2,354</div>
+                <div className="mt-0.5 text-[11px] text-muted-foreground">双宇宙图鉴</div>
+              </div>
+            </div>
+          </div>
+        </motion.section>
+
+        {/* ================= Agent 能力矩阵 ================= */}
+        <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {AGENT_CAPABILITIES.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="group rounded-2xl border border-border bg-card p-5 transition-all hover:border-primary/40 hover:shadow-sm"
+              >
+                <div className="flex items-center justify-between">
+                  <span className={`inline-flex h-9 w-9 items-center justify-center rounded-xl ${item.color}`}>
+                    <Icon size={18} />
+                  </span>
+                  <span className="rounded-md bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                    {item.badge}
+                  </span>
+                </div>
+                <h2 className="mt-4 text-sm font-semibold text-foreground">{item.title}</h2>
+                <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{item.desc}</p>
+              </div>
+            );
+          })}
+        </section>
+
+        {/* ================= Bento 主内容区：文章 + 笔记 + 保留的盲盒图鉴 ================= */}
+        <section className="mt-8 grid gap-6 lg:grid-cols-12">
+          {/* 公开文章 */}
+          <div className="rounded-2xl border border-border bg-card p-6 lg:col-span-7">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <FileText size={17} className="text-primary" />
+                <h2 className="text-base font-semibold">最新文章与复盘</h2>
+              </div>
+              <Link
+                to="/blog"
+                className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-primary"
+              >
+                全部文章 <ArrowRight size={13} />
+              </Link>
+            </div>
+
+            <div className="mt-4 divide-y divide-border/70">
+              {publishedPosts.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">
+                  暂无已发布文章，前往工作台写下第一篇思考。
+                </p>
+              ) : (
+                publishedPosts.map((post) => (
+                  <Link
+                    key={post.id}
+                    to={`/blog/${post.slug}`}
+                    className="group flex flex-col gap-1 py-3.5 transition-colors first:pt-1 last:pb-0"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <h3 className="text-sm font-medium text-foreground group-hover:text-primary">
+                        {post.title}
+                      </h3>
+                      <span className="shrink-0 text-[11px] text-muted-foreground">
+                        {(post.published_at || post.updated_at).slice(0, 10)}
+                      </span>
+                    </div>
+                    {post.summary && (
+                      <p className="line-clamp-2 text-xs text-muted-foreground">{post.summary}</p>
+                    )}
+                    {post.tags.length > 0 && (
+                      <div className="mt-1 flex flex-wrap gap-1.5">
+                        {post.tags.slice(0, 4).map((tag) => (
+                          <span
+                            key={tag}
+                            className="rounded-md bg-muted px-2 py-0.5 text-[10px] text-muted-foreground"
+                          >
+                            #{tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </Link>
+                ))
               )}
             </div>
-          </ScrollReveal>
+          </div>
 
-          {/* 园丁小屋 */}
-          <ScrollReveal y={32} delay={0.08} className="h-full">
-            <div id="gardener" className="h-full scroll-mt-24 rounded-2xl border border-border bg-card p-6">
-              <p className="text-xs font-semibold tracking-[0.35em]" style={{ color: "var(--gh-terra)" }}>GARDENER · 园丁小屋</p>
-              <h3 className="font-display mt-2 mb-3 text-xl font-semibold">园丁替你照看一切</h3>
-
-              <div className="ml-auto w-fit max-w-[92%] rounded-xl rounded-br-sm bg-secondary px-3.5 py-2.5 text-sm">
-                上周记的 pgvector 调参要点，帮我找找
+          {/* 右列：公开笔记 + 盲盒图鉴乐园 */}
+          <div className="flex flex-col gap-6 lg:col-span-5">
+            {/* 公开笔记 */}
+            <div className="rounded-2xl border border-border bg-card p-6">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <NotebookPen size={17} className="text-emerald-500" />
+                  <h2 className="text-base font-semibold">公开笔记与灵感</h2>
+                </div>
+                <Link
+                  to="/notes"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-primary"
+                >
+                  全部笔记 <ArrowRight size={13} />
+                </Link>
               </div>
-              <div className="mt-2.5 max-w-[92%] rounded-xl rounded-bl-sm px-3.5 py-2.5 text-sm" style={{ background: "var(--gh-bloom-soft)" }}>
-                在温室找到啦，要点有三：probes 从 10 起调；切片重叠 100 字更准；先过滤标签再检索能省一半时间。
-                <b style={{ color: "var(--gh-leaf-deep)" }}> 来源 3 条：</b>
-                <span className="mt-2 flex flex-wrap gap-2">
-                  {["温室 · 架 B-12", "标本 No.041", "幼苗 · 生长中"].map((s) => (
-                    <span
-                      key={s}
-                      className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs"
-                      style={{ borderColor: "var(--gh-leaf)", color: "var(--gh-leaf-deep)" }}
+
+              <div className="mt-4 space-y-2.5">
+                {latestNotes.length === 0 ? (
+                  <p className="py-5 text-center text-xs text-muted-foreground">
+                    暂无公开笔记，用手机 H5 速记一条吧。
+                  </p>
+                ) : (
+                  latestNotes.map((note) => (
+                    <Link
+                      key={note.id}
+                      to={`/notes/${note.id}`}
+                      className="block rounded-xl border border-border/70 bg-background/60 p-3 transition-colors hover:border-primary/40"
                     >
-                      <Leaf size={11} />
-                      {s}
-                    </span>
-                  ))}
-                </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-sm font-medium text-foreground">
+                          {note.title}
+                        </span>
+                        <span className="shrink-0 text-[10px] text-muted-foreground">
+                          {note.updated_at.slice(0, 10)}
+                        </span>
+                      </div>
+                      <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">
+                        {note.content_md.replace(/[#>*`]/g, "").trim() || "空笔记"}
+                      </p>
+                    </Link>
+                  ))
+                )}
               </div>
-
-              <div className="mt-4 flex items-center gap-3 rounded-full border-[1.5px] border-border px-4 py-1.5">
-                <input
-                  readOnly
-                  placeholder="问问园丁……"
-                  aria-label="问问园丁"
-                  className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-                />
-                <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
-                  <Link
-                    to={token ? "/admin/chat" : "/login"}
-                    aria-label="去问园丁"
-                    className="grid h-8 w-8 place-items-center rounded-full text-primary-foreground"
-                    style={{ background: "var(--gh-terra)" }}
-                  >
-                    <Send size={14} />
-                  </Link>
-                </motion.div>
-              </div>
-              <p className="mt-2.5 text-center text-xs text-muted-foreground">园丁 = 你的 AI 知识库助手，需园主模式</p>
             </div>
-          </ScrollReveal>
-        </div>
-      </section>
+
+            {/* 保留模块：3D 双宇宙盲盒与官方图鉴 */}
+            <div className="relative overflow-hidden rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/10 via-card to-indigo-500/10 p-6">
+              <div className="flex items-center gap-2">
+                <Sparkles size={17} className="text-amber-500" />
+                <h2 className="text-base font-semibold">休闲乐园 · 3D 盲盒 & 双宇宙图鉴</h2>
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                工作间隙来抽一盒！完整收录 1,025 只宝可梦与 1,329 只数码宝贝官方图鉴、真实进化路线、3D 盲盒出金特效与全屏生态大牧场。
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2.5">
+                <Link
+                  to="/bag"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-white shadow-sm shadow-amber-500/25 transition-opacity hover:opacity-90"
+                >
+                  <Gift size={14} />
+                  去抽 3D 盲盒
+                </Link>
+                <Link
+                  to="/dex"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-4 py-2 text-xs font-medium text-foreground transition-colors hover:border-primary/40"
+                >
+                  <BookOpen size={14} className="text-primary" />
+                  浏览双宇宙图鉴
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ================= 手机端与飞书协同提示条 ================= */}
+        <section className="mt-8 flex flex-col items-start justify-between gap-4 rounded-2xl border border-border bg-card p-6 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-3.5">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <Film size={19} />
+            </span>
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">
+                免安装手机 H5 操控端 + 飞书个人 Bot
+              </h3>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                支持添加到手机主屏幕（PWA），随时随地发语音/文字给个人 Bot 记笔记、查待办、派发开发与媒体剪辑任务。
+              </p>
+            </div>
+          </div>
+          <Link
+            to="/m"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-foreground px-4 py-2 text-xs font-medium text-background transition-opacity hover:opacity-90"
+          >
+            <Smartphone size={14} />
+            立即打开 /m
+          </Link>
+        </section>
+      </div>
     </div>
   );
 }

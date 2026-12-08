@@ -1,43 +1,31 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
 import {
-  Flower2,
+  Bot,
+  FileText,
+  Gift,
   Home,
   LayoutDashboard,
   ListTodo,
   LogOut,
-  MessageSquare,
+  NotebookPen,
   Settings,
-  Sprout,
+  Smartphone,
 } from "lucide-react";
 
-import { SeasonSwitcher } from "@/components/garden/SeasonSwitcher";
+import { KoraLogo } from "@/components/BrandLogo";
 import { useAuth } from "@/lib/auth";
 import { ThemeToggle } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
-/**
- * 园主工具房：登录后的工作台。
- * 功能密度不变，只换气质：花园命名 + 温室色板 + 四季换装。
- */
 const NAV_ITEMS = [
-  { to: "/admin", label: "农事台", hint: "总览", icon: LayoutDashboard, end: true },
-  { to: "/admin/notes", label: "苗圃", hint: "笔记管理", icon: Sprout, end: false },
-  { to: "/admin/todos", label: "农事历", hint: "待办", icon: ListTodo, end: false },
-  { to: "/admin/posts", label: "标本馆", hint: "博客管理", icon: Flower2, end: false },
-  { to: "/admin/chat", label: "园丁小屋", hint: "AI 对话", icon: MessageSquare, end: false },
-  { to: "/admin/settings", label: "工具房", hint: "设置", icon: Settings, end: false },
+  { to: "/admin", label: "总览", hint: "Overview", icon: LayoutDashboard, end: true },
+  { to: "/admin/chat", label: "Bot 指挥台", hint: "Agents", icon: Bot, end: false },
+  { to: "/admin/notes", label: "笔记知识库", hint: "Notes", icon: NotebookPen, end: false },
+  { to: "/admin/todos", label: "任务待办", hint: "Tasks", icon: ListTodo, end: false },
+  { to: "/admin/posts", label: "文章发布", hint: "Posts", icon: FileText, end: false },
+  { to: "/admin/settings", label: "系统与 Bot", hint: "Settings", icon: Settings, end: false },
 ];
-
-function BrandMark() {
-  return (
-    <svg width="30" height="30" viewBox="0 0 30 30" fill="none" aria-hidden>
-      <path d="M4 12 L15 4 L26 12 V26 H4 Z" stroke="var(--gh-leaf-deep)" strokeWidth="2" strokeLinejoin="round" fill="var(--gh-sky-soft)" />
-      <path d="M9 26 V18 M15 26 V16 M21 26 V18" stroke="var(--gh-leaf)" strokeWidth="1.8" strokeLinecap="round" />
-      <circle cx="15" cy="13" r="2.6" fill="var(--gh-bloom)" />
-    </svg>
-  );
-}
 
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   return (
@@ -54,7 +42,7 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
               "group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
               isActive
                 ? "bg-primary/10 text-primary"
-                : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                : "text-muted-foreground hover:bg-muted hover:text-foreground",
             )
           }
         >
@@ -67,9 +55,11 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
                 )}
                 aria-hidden
               />
-              <Icon size={17} className="transition-transform group-hover:scale-110" />
+              <Icon size={17} className="transition-transform group-hover:scale-105" />
               <span className="flex-1">{label}</span>
-              <span className="text-[10px] tracking-wider text-muted-foreground/60">{hint}</span>
+              <span className="text-[10px] font-medium tracking-wider text-muted-foreground/60">
+                {hint}
+              </span>
             </>
           )}
         </NavLink>
@@ -78,26 +68,40 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-function ShedFooter({ onLogout }: { onLogout: () => void }) {
+function SidebarFooter({ onLogout }: { onLogout: () => void }) {
   return (
-    <div className="space-y-2 border-t p-3">
-      <div className="flex items-center justify-between px-1 pb-1">
-        <SeasonSwitcher />
+    <div className="space-y-1 border-t border-border p-3">
+      <div className="mb-1.5 flex items-center justify-between px-2">
+        <span className="text-[11px] font-medium text-muted-foreground">外观主题</span>
         <ThemeToggle />
       </div>
       <NavLink
-        to="/"
-        className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        to="/m"
+        className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       >
-        <Home size={17} />
-        回花园看看
+        <Smartphone size={16} className="text-primary" />
+        手机 H5 指挥台
+      </NavLink>
+      <NavLink
+        to="/bag"
+        className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      >
+        <Gift size={16} className="text-amber-500" />
+        盲盒与图鉴乐园
+      </NavLink>
+      <NavLink
+        to="/"
+        className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      >
+        <Home size={16} />
+        返回公开主页
       </NavLink>
       <button
         onClick={onLogout}
-        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
       >
-        <LogOut size={17} />
-        锁上工具房
+        <LogOut size={16} />
+        退出登录
       </button>
     </div>
   );
@@ -113,43 +117,53 @@ export function AdminLayout() {
   };
 
   return (
-    <div className="flex min-h-screen">
+    <div className="flex min-h-screen bg-background text-foreground">
       {/* 桌面端侧边栏 */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r bg-card md:flex">
-        <div className="flex h-16 items-center gap-2.5 border-b px-4">
-          <motion.span whileHover={{ rotate: -6, scale: 1.08 }} transition={{ type: "spring", stiffness: 300, damping: 15 }}>
-            <BrandMark />
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-border bg-card md:flex">
+        <div className="flex h-15 items-center gap-2.5 border-b border-border px-4">
+          <motion.span whileHover={{ scale: 1.06 }} transition={{ type: "spring", stiffness: 360, damping: 18 }}>
+            <KoraLogo size={32} className="rounded-lg shadow-sm shadow-indigo-500/20" />
           </motion.span>
-          <span className="flex flex-col leading-tight">
-            <span className="font-display text-base font-semibold tracking-[0.06em]">暖房 · 工具房</span>
-            <span className="text-[10px] tracking-[0.28em] text-muted-foreground">OWNER'S SHED</span>
+          <span className="flex flex-col leading-none">
+            <span className="text-sm font-bold tracking-wider">Kora</span>
+            <span className="mt-0.5 text-[10px] font-medium tracking-[0.22em] text-muted-foreground">
+              COMMAND CENTER
+            </span>
           </span>
         </div>
         <div className="flex-1 space-y-1 overflow-y-auto p-3">
           <NavLinks />
         </div>
-        <ShedFooter onLogout={handleLogout} />
+        <SidebarFooter onLogout={handleLogout} />
       </aside>
 
       {/* 移动端顶部导航 */}
-      <div className="fixed inset-x-0 top-0 z-40 border-b bg-card md:hidden">
+      <div className="fixed inset-x-0 top-0 z-40 border-b border-border bg-card/95 backdrop-blur-md md:hidden">
         <div className="flex h-14 items-center justify-between px-4">
-          <span className="flex items-center gap-2 font-semibold">
-            <BrandMark />
-            工具房
+          <span className="flex items-center gap-2 text-sm font-bold tracking-wider">
+            <KoraLogo size={28} className="rounded-lg" />
+            Kora
           </span>
           <div className="flex items-center gap-1">
-            <SeasonSwitcher />
+            <button
+              onClick={() => navigate("/m")}
+              className="rounded-md p-2 text-primary hover:bg-muted"
+              aria-label="手机 H5 指挥台"
+              title="手机 H5 指挥台"
+            >
+              <Smartphone size={18} />
+            </button>
+            <ThemeToggle />
             <button
               onClick={() => navigate("/")}
-              className="rounded-md p-2 text-muted-foreground hover:bg-accent"
-              aria-label="回花园看看"
+              className="rounded-md p-2 text-muted-foreground hover:bg-muted"
+              aria-label="返回主页"
             >
               <Home size={18} />
             </button>
             <button
               onClick={handleLogout}
-              className="rounded-md p-2 text-muted-foreground hover:bg-accent"
+              className="rounded-md p-2 text-muted-foreground hover:bg-muted"
               aria-label="退出登录"
             >
               <LogOut size={18} />
@@ -165,14 +179,14 @@ export function AdminLayout() {
                 end={end}
                 className={({ isActive }) =>
                   cn(
-                    "flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm",
+                    "flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium",
                     isActive
                       ? "bg-primary/10 text-primary"
-                      : "text-muted-foreground hover:bg-accent",
+                      : "text-muted-foreground hover:bg-muted",
                   )
                 }
               >
-                <Icon size={15} />
+                <Icon size={14} />
                 {label}
               </NavLink>
             ))}
