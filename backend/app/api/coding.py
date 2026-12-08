@@ -1,15 +1,19 @@
 import asyncio
 import json
+import os
 import re
+import shutil
 from datetime import datetime
 from pathlib import Path
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user, get_db
+from app.db.session import SessionLocal
 from app.models.coding_task import CodingTask
 from app.models.project import Project
 from app.services.llm_helper import complete_text
@@ -17,6 +21,53 @@ from app.services.llm_helper import complete_text
 router = APIRouter(prefix="/coding", tags=["coding"])
 
 IGNORE_DIRS = {".git", "node_modules", ".venv", "__pycache__", "dist", "build", ".next", ".pytest_cache"}
+STORAGE_DIR = Path(__file__).resolve().parents[2] / "storage"
+STORAGE_DIR.mkdir(parents=True, exist_ok=True)
+INTEGRATIONS_FILE = STORAGE_DIR / "integrations.json"
+
+
+def _workspaces_root() -> Path:
+    env_dir = os.environ.get("KORA_WORKSPACES_DIR", "").strip()
+    if env_dir:
+        p = Path(env_dir)
+    elif Path("/workspaces").exists():
+        p = Path("/workspaces")
+    else:
+        p = STORAGE_DIR / "workspaces"
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def _find_agy() -> str | None:
+    found = shutil.which("agy")
+    if found:
+        return found
+    for candidate in ("/usr/local/bin/agy", "/root/.local/bin/agy"):
+        if Path(candidate).is_file():
+            return candidate
+    return None
+
+
+def _load_integrations() -> dict:
+    if not INTEGRATIONS_FILE.is_file():
+        return {}
+    try:
+        return json.loads(INTEGRATIONS_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _save_integrations(data: dict) -> None:
+    INTEGRATIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    INTEGRATIONS_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _github_token() -> str:
+    return (
+        _load_integrations().get("github_token")
+        or os.environ.get("GITHUB_TOKEN", "")
+        or ""
+    ).strip()
 
 
 class ProposedFile(BaseModel):
@@ -30,6 +81,24 @@ class CodingTaskIn(BaseModel):
     workspace_path: str = Field(min_length=1, max_length=500)
     title: str = Field(min_length=1, max_length=240)
     instruction: str = Field(min_length=1, max_length=4000)
+
+
+class AgyRunIn(BaseModel):
+    project_id: int | None = None
+    workspace_path: str = ""
+    repo_full_name: str = ""  # 例如 emo-xiaoyu/own
+    title: str = Field(min_length=1, max_length=240)
+    instruction: str = Field(min_length=1, max_length=4000)
+    auto_pr: bool = True
+
+
+class GitHubConfigIn(BaseModel):
+    token: str = Field(min_length=1, max_length=300)
+
+
+class GitHubCloneIn(BaseModel):
+    full_name: str = Field(min_length=3, max_length=200)  # owner/repo
+    create_project: bool = True
 
 
 class CodingTaskOut(BaseModel):
@@ -130,6 +199,346 @@ def _parse_json_block(text: str) -> dict | None:
         return None
 
 
+async def _run_proc(cmd: list[str], cwd: Path, timeout: int = 120) -> tuple[int, str, str]:
+    proc = await asyncio.create_subprocess_exec(
+        *cmd,
+        cwd=str(cwd),
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+    return (
+        proc.returncode or 0,
+        stdout.decode("utf-8", errors="replace"),
+        stderr.decode("utf-8", errors="replace"),
+    )
+
+
+async def _clone_or_pull_repo(full_name: str) -> Path:
+    if not re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", full_name):
+        raise HTTPException(status_code=400, detail="GitHub 仓库格式必须为 owner/repo")
+    git_bin = shutil.which("git")
+    if not git_bin:
+        raise HTTPException(status_code=503, detail="当前容器未安装 git")
+
+    token = _github_token()
+    repo_name = full_name.split("/")[-1]
+    ws_root = _workspaces_root()
+    target = ws_root / repo_name
+    auth_url = (
+        f"https://x-access-token:{token}@github.com/{full_name}.git"
+        if token
+        else f"https://github.com/{full_name}.git"
+    )
+
+    if (target / ".git").is_dir():
+        await _run_proc([git_bin, "remote", "set-url", "origin", auth_url], cwd=target, timeout=30)
+        code, _, err = await _run_proc([git_bin, "fetch", "origin"], cwd=target, timeout=90)
+        if code != 0:
+            raise HTTPException(status_code=502, detail=f"拉取仓库失败：{err[-300:]}")
+    else:
+        code, _, err = await _run_proc([git_bin, "clone", auth_url, str(target)], cwd=ws_root, timeout=180)
+        if code != 0:
+            raise HTTPException(status_code=502, detail=f"克隆仓库失败：{err[-300:]}")
+
+    return target
+
+
+# ==================== 能力探测 & GitHub 直连 ====================
+
+@router.get("/capabilities")
+async def coding_capabilities(_user=Depends(get_current_user)):
+    agy_bin = _find_agy()
+    git_bin = shutil.which("git")
+    agy_version = ""
+    if agy_bin:
+        try:
+            code, out, _ = await _run_proc([agy_bin, "--version"], cwd=_workspaces_root(), timeout=10)
+            if code == 0:
+                agy_version = out.strip().splitlines()[-1]
+        except Exception:
+            agy_version = "installed"
+
+    cfg = _load_integrations()
+    return {
+        "agy_available": bool(agy_bin),
+        "agy_path": agy_bin or "",
+        "agy_version": agy_version,
+        "git_available": bool(git_bin),
+        "github_configured": bool(_github_token()),
+        "github_username": cfg.get("github_username", ""),
+        "workspaces_root": str(_workspaces_root()),
+    }
+
+
+@router.post("/github/config")
+async def save_github_config(
+    body: GitHubConfigIn,
+    _user=Depends(get_current_user),
+):
+    token = body.token.strip()
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        resp = await client.get(
+            "https://api.github.com/user",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/vnd.github+json",
+            },
+        )
+        if resp.status_code != 200:
+            raise HTTPException(status_code=400, detail="GitHub Token 校验失败，请确认 PAT 权限包含 repo")
+        user_data = resp.json()
+
+    cfg = _load_integrations()
+    cfg["github_token"] = token
+    cfg["github_username"] = user_data.get("login", "")
+    _save_integrations(cfg)
+    return {
+        "github_configured": True,
+        "github_username": cfg["github_username"],
+    }
+
+
+@router.get("/github/repos")
+async def list_github_repos(_user=Depends(get_current_user)):
+    token = _github_token()
+    if not token:
+        raise HTTPException(status_code=400, detail="请先配置 GitHub Token")
+
+    async with httpx.AsyncClient(timeout=20.0) as client:
+        resp = await client.get(
+            "https://api.github.com/user/repos?sort=updated&per_page=40&affiliation=owner,collaborator",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/vnd.github+json",
+            },
+        )
+        if resp.status_code != 200:
+            raise HTTPException(status_code=502, detail=f"获取 GitHub 仓库失败：{resp.text[:200]}")
+        repos = resp.json()
+
+    ws_root = _workspaces_root()
+    out = []
+    for r in repos:
+        local_dir = ws_root / r["name"]
+        out.append(
+            {
+                "full_name": r["full_name"],
+                "name": r["name"],
+                "private": bool(r.get("private")),
+                "default_branch": r.get("default_branch", "main"),
+                "description": r.get("description") or "",
+                "html_url": r.get("html_url", ""),
+                "cloned": (local_dir / ".git").is_dir(),
+                "local_path": str(local_dir),
+            }
+        )
+    return out
+
+
+@router.post("/github/clone")
+async def clone_github_repo(
+    body: GitHubCloneIn,
+    db: AsyncSession = Depends(get_db),
+    _user=Depends(get_current_user),
+):
+    target = await _clone_or_pull_repo(body.full_name.strip())
+    project_id = None
+    if body.create_project:
+        existing = (
+            await db.scalars(select(Project).where(Project.repo_path == str(target)))
+        ).first()
+        if existing:
+            project_id = existing.id
+        else:
+            proj = Project(
+                name=body.full_name.strip(),
+                description=f"GitHub 仓库直连：{body.full_name.strip()}",
+                repo_path=str(target),
+                color="#0ea5e9",
+            )
+            db.add(proj)
+            await db.commit()
+            await db.refresh(proj)
+            project_id = proj.id
+
+    return {
+        "full_name": body.full_name.strip(),
+        "local_path": str(target),
+        "project_id": project_id,
+    }
+
+
+# ==================== 云端 Antigravity (agy) 真实调度引擎 ====================
+
+async def _execute_agy_background(
+    task_id: int,
+    workspace: Path,
+    repo_full_name: str,
+    title: str,
+    instruction: str,
+    auto_pr: bool,
+):
+    agy_bin = _find_agy()
+    git_bin = shutil.which("git")
+    logs: list[str] = []
+
+    def log(msg: str):
+        logs.append(f"[{datetime.now().strftime('%H:%M:%S')}] {msg}")
+
+    status_final = "done"
+    plan_md = ""
+
+    try:
+        branch_name = f"kora/task-{task_id}"
+        default_branch = "main"
+
+        if git_bin and (workspace / ".git").is_dir():
+            await _run_proc([git_bin, "config", "user.name", "Kora Bot"], cwd=workspace)
+            await _run_proc([git_bin, "config", "user.email", "kora@bot.local"], cwd=workspace)
+            # 识别默认分支
+            code, sym, _ = await _run_proc([git_bin, "symbolic-ref", "refs/remotes/origin/HEAD"], cwd=workspace)
+            if code == 0 and sym.strip():
+                default_branch = sym.strip().split("/")[-1]
+            # 切出新分支
+            await _run_proc([git_bin, "checkout", "-B", branch_name], cwd=workspace)
+            log(f"已切换至开发分支 {branch_name}（基线：{default_branch}）")
+
+        log(f"启动云端 Antigravity CLI ({agy_bin}) 执行任务…")
+        code, stdout, stderr = await _run_proc(
+            [agy_bin or "agy", "-p", instruction, "--dangerously-skip-permissions", "--output-format", "text"],
+            cwd=workspace,
+            timeout=600,
+        )
+        if stdout.strip():
+            log("agy 输出：\n" + stdout.strip()[-3500:])
+        if stderr.strip():
+            log("agy stderr：\n" + stderr.strip()[-1500:])
+
+        if code != 0:
+            status_final = "failed"
+            plan_md = (
+                f"## ❌ Antigravity (`agy`) 执行失败（退出码 {code}）\n\n"
+                "如果是首次在云端使用 `agy`，请先通过 SSH 登录服务器执行一次 `agy` 完成 Google 账号鉴权，之后即可 24 小时免交互运行。\n\n"
+                f"```\n{(stderr or stdout)[-2000:]}\n```"
+            )
+        else:
+            pr_url = ""
+            changed_summary = ""
+            if git_bin and (workspace / ".git").is_dir():
+                _, st_out, _ = await _run_proc([git_bin, "status", "--short"], cwd=workspace)
+                changed_summary = st_out.strip()
+                if changed_summary and auto_pr:
+                    log("检测到代码改动，正在自动 commit 并推送到 GitHub…")
+                    await _run_proc([git_bin, "add", "-A"], cwd=workspace)
+                    await _run_proc([git_bin, "commit", "-m", f"feat(kora): {title}"], cwd=workspace)
+                    p_code, _, p_err = await _run_proc(
+                        [git_bin, "push", "-u", "origin", branch_name], cwd=workspace, timeout=120
+                    )
+                    if p_code == 0:
+                        log(f"已推送分支 {branch_name} 到 origin")
+                        token = _github_token()
+                        inferred_repo = repo_full_name
+                        if not inferred_repo:
+                            _, r_url, _ = await _run_proc([git_bin, "remote", "get-url", "origin"], cwd=workspace)
+                            m = re.search(r"github\.com[:/]([^/]+/[^/.]+)", r_url)
+                            if m:
+                                inferred_repo = m.group(1)
+                        if token and inferred_repo:
+                            async with httpx.AsyncClient(timeout=20.0) as client:
+                                pr_resp = await client.post(
+                                    f"https://api.github.com/repos/{inferred_repo}/pulls",
+                                    headers={
+                                        "Authorization": f"Bearer {token}",
+                                        "Accept": "application/vnd.github+json",
+                                    },
+                                    json={
+                                        "title": f"[Kora × agy] {title}",
+                                        "head": branch_name,
+                                        "base": default_branch,
+                                        "body": f"由 Kora 云端调度 Antigravity (`agy`) 自动完成。\n\n### 任务需求\n{instruction}\n\n### 变更文件\n```\n{changed_summary}\n```",
+                                    },
+                                )
+                                if pr_resp.status_code in (200, 201):
+                                    pr_url = pr_resp.json().get("html_url", "")
+                                    log(f"GitHub PR 已创建：{pr_url}")
+                                else:
+                                    log(f"创建 PR 返回 {pr_resp.status_code}：{pr_resp.text[:300]}")
+                    else:
+                        log(f"推送分支失败：{p_err[-400:]}")
+
+            parts = [f"## ✅ Antigravity (`agy`) 执行完成"]
+            if pr_url:
+                parts.append(f"\n🔗 **GitHub Pull Request**：[{pr_url}]({pr_url})\n")
+            if changed_summary:
+                parts.append(f"### 变更文件\n```\n{changed_summary}\n```")
+            if stdout.strip():
+                parts.append(f"### Antigravity 执行摘要\n{stdout.strip()[-3000:]}")
+            plan_md = "\n\n".join(parts)
+
+    except Exception as e:
+        status_final = "failed"
+        log(f"异常终止：{e}")
+        plan_md = f"## ❌ 执行异常\n\n`{e}`"
+
+    async with SessionLocal() as db:
+        row = await db.get(CodingTask, task_id)
+        if row:
+            row.status = status_final
+            row.plan_md = plan_md
+            row.command_log = "\n".join(logs)
+            await db.commit()
+
+
+@router.post("/agy/run", response_model=CodingTaskOut, status_code=status.HTTP_201_CREATED)
+async def run_agy_task(
+    body: AgyRunIn,
+    db: AsyncSession = Depends(get_db),
+    _user=Depends(get_current_user),
+):
+    agy_bin = _find_agy()
+    if not agy_bin:
+        raise HTTPException(
+            status_code=503,
+            detail="云端容器未检测到 agy CLI，请先安装或挂载 /usr/local/bin/agy。",
+        )
+
+    if body.repo_full_name.strip():
+        ws = await _clone_or_pull_repo(body.repo_full_name.strip())
+    elif body.workspace_path.strip():
+        ws = _resolve_workspace(body.workspace_path.strip())
+    else:
+        raise HTTPException(status_code=400, detail="请指定 GitHub 仓库名或本地工作区路径")
+
+    task = CodingTask(
+        project_id=body.project_id,
+        workspace_path=str(ws),
+        title=body.title.strip(),
+        instruction=body.instruction.strip(),
+        status="running",
+        plan_md="> ⚡ 云端 Antigravity (`agy`) 正在分析仓库并编写代码，请稍候（页面每 3 秒自动刷新进度）…",
+        proposed_files_json="[]",
+        command_log=f"[{datetime.now().strftime('%H:%M:%S')}] 任务已入队，目标目录：{ws}",
+    )
+    db.add(task)
+    await db.commit()
+    await db.refresh(task)
+
+    asyncio.create_task(
+        _execute_agy_background(
+            task.id,
+            ws,
+            body.repo_full_name.strip(),
+            body.title.strip(),
+            body.instruction.strip(),
+            body.auto_pr,
+        )
+    )
+    return _to_out(task)
+
+
+# ==================== 原有工作区管理 & 补丁方案接口 ====================
+
 @router.get("/workspaces")
 async def list_workspaces(
     db: AsyncSession = Depends(get_db),
@@ -216,20 +625,7 @@ async def create_coding_task(
             if isinstance(f, dict) and f.get("path")
         ]
     else:
-        plan_md = "\n".join(
-            [
-                f"## 编码任务方案：{body.title}",
-                "",
-                "> 提示：在「系统与 Bot」配置大模型 API Key 后，编码 Agent 会自动生成可直接一键写入的完整代码补丁。",
-                "",
-                "### 需求拆解",
-                body.instruction,
-                "",
-                "### 目标工作区状态",
-                f"- 路径：`{body.workspace_path}`（{'目录可读' if exists else '当前主机未检测到此目录'}）",
-                "- 建议步骤：1) 检查 `git status` 2) 新建功能分支 3) 编写代码与测试 4) 运行构建校验。",
-            ]
-        )
+        plan_md = f"## 编码任务方案：{body.title}\n\n### 需求拆解\n{body.instruction}"
         files = []
 
     task = CodingTask(
