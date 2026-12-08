@@ -62,7 +62,13 @@ export interface InteractiveSpiritProps {
   /** ground 模式：放风场地的尺寸（px） */
   bounds?: { w: number; h: number } | null;
   x0?: number;
+  /** 2D 牧场纵深位置比例（0.45=后景 ~ 0.92=前景）；缺省贴底 */
+  yRatio?: number;
   spawnDelay?: number;
+  /** 牧场切磋指令：收到后自动走到 targetX、面向 dir 并释放原版招式 */
+  sparOrder?: { tick: number; dir: -1 | 1; targetX: number } | null;
+  /** 牧场抛树果指令：收到后奔向树果位置吃掉 */
+  berryOrder?: { tick: number; x: number; y: number } | null;
   /** 当前进化形态编号（变化时自动播放进化仪式） */
   evoKey?: number;
   /** 脚下状态标签（如宝可梦名/阶段） */
@@ -93,7 +99,10 @@ export function InteractiveSpirit({
   shiny = false,
   bounds = null,
   x0,
+  yRatio,
   spawnDelay = 0,
+  sparOrder = null,
+  berryOrder = null,
   evoKey,
   stageLabel,
   growthPct,
@@ -211,10 +220,11 @@ export function InteractiveSpirit({
     if (fromUser) onPoke?.();
   };
 
-  /* ---------- 地板 / 边界 ---------- */
-  const floorY = () => (bounds ? bounds.h - 49 - size * 0.82 : 0);
+  /* ---------- 地板 / 边界（支持 2D 纵深牧场） ---------- */
+  const depthRatio = yRatio ?? 0.88;
+  const floorY = () => (bounds ? Math.max(24, bounds.h * depthRatio - size * 0.82) : 0);
   const clampX = (x: number) => (bounds ? Math.min(bounds.w - size * 0.72, Math.max(8, x)) : x);
-  const clampY = (y: number) => (bounds ? Math.min(floorY(), Math.max(-size * 1.4, y)) : y);
+  const clampY = (y: number) => (bounds ? Math.min(floorY(), Math.max(-size * 1.1, y)) : y);
 
   const fall = (fromY?: number) => {
     const el = petRef.current;
@@ -448,6 +458,57 @@ export function InteractiveSpirit({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bondTick]);
 
+  /* ---------- 牧场双宠切磋对招 ---------- */
+  const prevSpar = useRef(0);
+  useEffect(() => {
+    if (!sparOrder || sparOrder.tick <= prevSpar.current || !isGround || !bounds) return;
+    prevSpar.current = sparOrder.tick;
+    const el = petRef.current;
+    if (!el) return;
+    const tx = clampX(sparOrder.targetX);
+    pos.current.x = tx;
+    // facing: 1=朝左, -1=朝右；sparOrder.dir: -1=朝左发射, 1=朝右发射
+    setFacing(sparOrder.dir === 1 ? -1 : 1);
+    gsap.to(el, {
+      x: tx,
+      y: floorY(),
+      duration: 0.55,
+      ease: "power2.inOut",
+      onComplete: () => {
+        if (moves.length > 0) {
+          const mv = moves[Math.floor(Math.random() * Math.min(3, moves.length))];
+          speak(`接招——${mv.name}！`);
+          playMoveFx(el, mv, floorY(), sparOrder.dir);
+        }
+      },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sparOrder?.tick]);
+
+  /* ---------- 牧场抛树果：主动跑去吃掉 ---------- */
+  const prevBerry = useRef(0);
+  useEffect(() => {
+    if (!berryOrder || berryOrder.tick <= prevBerry.current || !isGround || !bounds) return;
+    prevBerry.current = berryOrder.tick;
+    const el = petRef.current;
+    if (!el) return;
+    const tx = clampX(berryOrder.x - size * 0.45);
+    const dx = tx - pos.current.x;
+    setFacing(dx > 0 ? -1 : 1);
+    pos.current.x = tx;
+    gsap.to(el, {
+      x: tx,
+      duration: Math.min(1.1, Math.max(0.45, Math.abs(dx) / 180)),
+      ease: "power2.out",
+      onComplete: () => {
+        speak("树果真甜——！❤️");
+        showMood("happy", 1300);
+        playGreet(el, dx > 0 ? 1 : -1);
+      },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [berryOrder?.tick]);
+
   /* ---------- 吃果反应 ---------- */
   const prevFeed = useRef(feedSignal);
   useEffect(() => {
@@ -525,8 +586,17 @@ export function InteractiveSpirit({
     }, 900);
   };
 
+  const depthScale = yRatio ? Number((0.84 + ((yRatio - 0.48) / 0.44) * 0.22).toFixed(2)) : 1;
   const petStyle: React.CSSProperties = isGround
-    ? { position: "absolute", left: 0, top: 0, width: size, touchAction: "none", cursor: "grab" }
+    ? {
+        position: "absolute",
+        left: 0,
+        top: 0,
+        width: Math.round(size * depthScale),
+        zIndex: Math.round(depthRatio * 20),
+        touchAction: "none",
+        cursor: "grab",
+      }
     : { width: "100%", cursor: "inherit" };
 
   return (
@@ -534,6 +604,7 @@ export function InteractiveSpirit({
       ref={petRef}
       className={cn(
         `gh-pet ${isGround ? "is-ground" : "is-card"}`,
+        digimon && !digimon.has3d && "is-dm-2d",
         shiny && "is-shiny",
         burst && "is-burst",
         canEvolve && "is-evo-ready",

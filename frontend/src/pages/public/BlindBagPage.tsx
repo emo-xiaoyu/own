@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { Link } from "react-router-dom";
 
-import { InteractiveSpirit } from "@/components/blindbag/InteractiveSpirit";
+import { BlindBox3D } from "@/components/blindbag/BlindBox3D";
+import { CapsuleReveal } from "@/components/blindbag/CapsuleReveal";
+import { GachaCutscene, cutsceneTierOf, type CutsceneTier } from "@/components/blindbag/GachaCutscene";
 import { PetIcon } from "@/components/blindbag/PetIcon";
-import { SpiritCard } from "@/components/blindbag/SpiritCard";
-import { TearBag } from "@/components/blindbag/TearBag";
-import { ART_CREDIT } from "@/lib/blindbag/art";
+import { PetSanctuary } from "@/components/blindbag/PetSanctuary";
+import { ART_CREDIT, artworkUrl } from "@/lib/blindbag/art";
 import {
   GARDEN_MAX,
   PARTY_MAX,
@@ -24,17 +25,6 @@ import {
   writeParty,
 } from "@/lib/blindbag/collection";
 import {
-  addCare,
-  careOf,
-  evolveChainTo,
-  growthOf,
-  loadCareMap,
-  loadShinySet,
-  recordShiny,
-  resolveEvoState,
-  unlockedDexSet,
-} from "@/lib/blindbag/evolution";
-import {
   ALL_DIGIMON,
   DIGIMON_ATTRS,
   DIGIMON_LEVELS,
@@ -47,6 +37,18 @@ import {
   type Digimon,
   type DigimonSeriesId,
 } from "@/lib/blindbag/digimon";
+import {
+  addCare,
+  careOf,
+  evolveChainTo,
+  growthOf,
+  loadCareMap,
+  loadShinySet,
+  recordShiny,
+  resolveEvoState,
+  unlockedDexSet,
+  type ActiveEvoState,
+} from "@/lib/blindbag/evolution";
 import { drawLocally } from "@/lib/blindbag/gacha";
 import { ALL_POKEMON, BASE_CHAINS, formatDexNo, spiritById } from "@/lib/blindbag/spirits";
 import {
@@ -125,10 +127,7 @@ function toViews(list: DrawCardPayload[]): CardView[] {
       continue;
     }
     const spirit = spiritById(item.sprite_id);
-    if (!spirit) {
-      console.warn(`[blindbag] 未知精灵 id: ${item.sprite_id}`);
-      continue;
-    }
+    if (!spirit) continue;
     const shiny = Math.random() < 1 / 32;
     if (shiny) recordShiny(spirit.dexId);
     views.push({ id: spirit.id, spirit, rarity: item.rarity, shiny });
@@ -140,7 +139,11 @@ export function BlindBagPage() {
   const [universe, setUniverse] = useState<"pokemon" | "digimon">("pokemon");
   const [series, setSeries] = useState<SeriesId>("all");
   const [digiSeries, setDigiSeries] = useState<DigimonSeriesId>("digi_all");
-  const [phase, setPhase] = useState<"bag" | "cards">("bag");
+  const [sanctuaryFull, setSanctuaryFull] = useState(false);
+
+  const [phase, setPhase] = useState<"box" | "cutscene" | "cards">("box");
+  const [cutsceneTier, setCutsceneTier] = useState<CutsceneTier>("normal");
+  const [drawing, setDrawing] = useState(false);
   const [round, setRound] = useState(0);
   const [cards, setCards] = useState<CardView[]>([]);
   const [opened, setOpened] = useState<Set<number>>(() => new Set());
@@ -157,10 +160,6 @@ export function BlindBagPage() {
   const [fruits, setFruits] = useState<number>(getFruits);
   const [feedTick, setFeedTick] = useState<Record<string, number>>({});
   const [bags, setBags] = useState(readBagCount);
-  const [eggTaps, setEggTaps] = useState(0);
-  const [eggDoneAt, setEggDoneAt] = useState(0);
-  const [hatchShow, setHatchShow] = useState<string | null>(null);
-  const [bondTick, setBondTick] = useState(0);
   const [warehouseOpen, setWarehouseOpen] = useState(false);
   const [evolveModalRootId, setEvolveModalRootId] = useState<string | null>(null);
   const [gardenIds, setGardenIds] = useState<string[]>(() => readGarden().filter(isKnownId));
@@ -223,8 +222,6 @@ export function BlindBagPage() {
     [fruits, addCareTo],
   );
 
-  const pending = useRef<Promise<void> | null>(null);
-
   const [clientKey] = useState(() => {
     try {
       const saved = localStorage.getItem(CLIENT_KEY);
@@ -263,7 +260,7 @@ export function BlindBagPage() {
   );
 
   const evoStateOf = useCallback(
-    (id: string) => {
+    (id: string): ActiveEvoState | null => {
       void evoVersion;
       return resolveEvoState(id, growthOfId(id));
     },
@@ -303,7 +300,7 @@ export function BlindBagPage() {
       if (prev.length > 0) return prev;
       const owned = readMine().filter((id) => isKnownId(id) && !readGarden().includes(id));
       if (owned.length === 0) return prev;
-      return owned.slice(0, 2);
+      return owned.slice(0, 4);
     });
   }, []);
 
@@ -337,60 +334,64 @@ export function BlindBagPage() {
     });
   }, []);
 
-  const runDraw = useCallback(() => {
+  /* 开启 3D 盲盒：先向后端抽卡，随后根据最高稀有度播放全屏「出金 / 出彩」演出 */
+  const handleOpenBox = useCallback(async () => {
+    if (drawing) return;
+    setDrawing(true);
+    setNotice("");
     const activeSeries = universe === "digimon" ? digiSeries : series;
-    const task = (async () => {
-      setNotice("");
-      try {
-        const resp = await api.post<DrawResponse>(
-          "/blindbox/draw",
-          { client_key: clientKey, series: activeSeries },
-          { headers: { "X-Client-Key": clientKey }, timeout: 7_000 },
-        );
-        const payload = resp.data;
-        const views = toViews(payload.cards);
 
-        if (views.length === 0) {
-          throw new Error("服务端返回的精灵 id 无法识别");
-        }
+    let views: CardView[] = [];
+    try {
+      const resp = await api.post<DrawResponse>(
+        "/blindbox/draw",
+        { client_key: clientKey, series: activeSeries },
+        { headers: { "X-Client-Key": clientKey }, timeout: 7_000 },
+      );
+      const payload = resp.data;
+      views = toViews(payload.cards);
+      if (views.length === 0) throw new Error("无法识别返回的精灵");
 
-        setLiveStats(payload.stats);
-        setRemaining(payload.remaining);
-        setNight(payload.night);
-        setOffline(false);
-        setCards(views);
-        remember(views.map((view) => view.id));
-        mergeParty(views.map((view) => view.id));
-        gainBagRewards();
-      } catch (error) {
-        const status = isAxiosError(error) ? error.response?.status : undefined;
-        if (status === 429) {
-          setNotice(errMessage(error));
-          setCards([]);
-          return;
-        }
-        setOffline(true);
-        setNotice("后端连不上，这袋是本地抽的（没记账）");
-        const local =
-          universe === "digimon"
-            ? drawDigimonLocally(digiSeries)
-            : drawLocally(new Date().getHours() >= 20 || new Date().getHours() < 4, series);
-        const views = toViews(local.map((c) => ({ sprite_id: c.spriteId, rarity: c.rarity })));
-        setCards(views);
-        remember(views.map((view) => view.id));
-        mergeParty(views.map((view) => view.id));
-        gainBagRewards();
+      setLiveStats(payload.stats);
+      setRemaining(payload.remaining);
+      setNight(payload.night);
+      setOffline(false);
+    } catch (error) {
+      const status = isAxiosError(error) ? error.response?.status : undefined;
+      if (status === 429) {
+        setNotice(errMessage(error));
+        setDrawing(false);
+        return;
       }
-    })();
+      setOffline(true);
+      setNotice("后端连不上，本盒为本地试抽（不记账）");
+      const local =
+        universe === "digimon"
+          ? drawDigimonLocally(digiSeries)
+          : drawLocally(new Date().getHours() >= 20 || new Date().getHours() < 4, series);
+      views = toViews(local.map((c) => ({ sprite_id: c.spriteId, rarity: c.rarity })));
+    }
 
-    pending.current = task;
-  }, [clientKey, universe, series, digiSeries, remember, mergeParty, gainBagRewards]);
+    setCards(views);
+    setOpened(new Set());
+    remember(views.map((v) => v.id));
+    mergeParty(views.map((v) => v.id));
+    gainBagRewards();
 
-  const handleRipped = useCallback(() => {
+    const tier = cutsceneTierOf(
+      views.map((v) => v.rarity),
+      views.some((v) => v.shiny),
+    );
+    setCutsceneTier(tier);
+    setPhase("cutscene");
+    setDrawing(false);
+  }, [drawing, universe, digiSeries, series, clientKey, remember, mergeParty, gainBagRewards]);
+
+  const handleCutsceneDone = useCallback(() => {
     setPhase("cards");
   }, []);
 
-  const handleOpen = useCallback((index: number) => {
+  const handleOpenCard = useCallback((index: number) => {
     setOpened((prev) => {
       if (prev.has(index)) return prev;
       const next = new Set(prev);
@@ -399,82 +400,18 @@ export function BlindBagPage() {
     });
   }, []);
 
-  const reset = useCallback(() => {
-    setPhase("bag");
+  const openAllCards = useCallback(() => {
+    setOpened(new Set(cards.map((_, i) => i)));
+  }, [cards]);
+
+  const resetToBox = useCallback(() => {
+    setPhase("box");
     setCards([]);
     setOpened(new Set());
     setNotice("");
-    setRemaining(null);
-    setRound((value) => value + 1);
+    setRound((v) => v + 1);
   }, []);
 
-  const allOpen = cards.length > 0 && opened.size >= cards.length;
-
-  const groundRef = useRef<HTMLDivElement>(null);
-  const [groundBounds, setGroundBounds] = useState<{ w: number; h: number } | null>(null);
-  useEffect(() => {
-    const el = groundRef.current;
-    if (!el || phase !== "cards" || !allOpen) return;
-    const measure = () => {
-      const rect = el.getBoundingClientRect();
-      setGroundBounds({ w: rect.width, h: rect.height });
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [phase, allOpen]);
-
-  const step =
-    phase === "bag"
-      ? `STEP 1 · 划开${universe === "digimon" ? activeDigiMeta.cn : `${activeSeriesMeta.region}卡包`}`
-      : allOpen
-        ? "全部收齐"
-        : "STEP 2 · 撕开封条";
-
-  /* 羁绊：队伍里拥有相同属性的两只互相打招呼 */
-  const bondPair = useMemo(() => {
-    const seen = new Map<string, number>();
-    for (let i = 0; i < party.length; i++) {
-      const st = evoStateOf(party[i]);
-      if (!st) continue;
-      for (const t of st.pokemon.types) {
-        const prev = seen.get(t);
-        if (prev !== undefined && prev !== i) return [prev, i] as const;
-        seen.set(t, i);
-      }
-    }
-    return null;
-  }, [party, evoStateOf]);
-
-  useEffect(() => {
-    if (!bondPair) return;
-    const t = window.setInterval(() => setBondTick((v) => v + 1), 13_000);
-    return () => window.clearInterval(t);
-  }, [bondPair]);
-
-  /* 宝可梦蛋：每 3 袋一颗，摸 8 次破壳 */
-  const eggActive = bags > 0 && bags % 3 === 0 && eggDoneAt !== bags;
-  const hatchEgg = useCallback(() => {
-    const pool = mine.length > 0 ? mine : party;
-    const id = pool[Math.floor(Math.random() * pool.length)];
-    setHatchShow(id ?? null);
-    setEggDoneAt(bags);
-    setEggTaps(0);
-    window.setTimeout(() => setHatchShow(null), 2400);
-  }, [mine, party, bags]);
-
-  const tapEgg = useCallback(() => {
-    setEggTaps((t) => {
-      if (t + 1 >= 8) {
-        hatchEgg();
-        return 0;
-      }
-      return t + 1;
-    });
-  }, [hatchEgg]);
-
-  /* 确认进化（单线或分歧进化分支选择） */
   const confirmEvolve = useCallback((rootId: string, targetDexId: number) => {
     evolveChainTo(rootId, targetDexId);
     setEvoVersion((v) => v + 1);
@@ -484,21 +421,48 @@ export function BlindBagPage() {
   const evolveModalState = evolveModalRootId ? evoStateOf(evolveModalRootId) : null;
 
   return (
-    <div className="bb-scene">
+    <div className={cn("bb-scene", sanctuaryFull && "is-sanctuary-full")}>
       <div className="bb-dots" aria-hidden />
       <div className="bb-rays" aria-hidden />
       <div className="bb-grain" aria-hidden />
 
+      {/* 全屏「出金 / 出彩」电影级 Canvas 演出 */}
+      {phase === "cutscene" && <GachaCutscene tier={cutsceneTier} onDone={handleCutsceneDone} />}
+
+      {/* 顶部控制条 */}
       <div className="bb-topbar">
-        <div className="bb-brand">
-          {universe === "digimon" ? (
-            <>数码宝贝盲袋 <b>DIGI PACK</b></>
-          ) : (
-            <>宝可梦盲袋 <b>POKÉ PACK</b></>
-          )}
-        </div>
         <div className="flex flex-wrap items-center gap-2">
-          {night && <span className="bb-night">夜行时段 · 稀有权重上调</span>}
+          <div className="bb-brand">
+            {universe === "digimon" ? (
+              <>数码宝贝盲盒 <b>DIGI BOX</b></>
+            ) : (
+              <>宝可梦盲盒 <b>POKÉ BOX</b></>
+            )}
+          </div>
+          <div className="bx-mode-switch" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!sanctuaryFull}
+              className={cn(!sanctuaryFull && "is-on")}
+              onClick={() => setSanctuaryFull(false)}
+            >
+              🎁 盲盒抽卡台
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sanctuaryFull}
+              className={cn(sanctuaryFull && "is-on")}
+              onClick={() => setSanctuaryFull(true)}
+            >
+              🌿 全屏大牧场
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {night && <span className="bb-night">夜行时段 · 出金概率 UP</span>}
           <span className="bb-checkin" onClick={checked ? undefined : handleCheckin} role={checked ? undefined : "button"}>
             <i>🍎 {fruits}</i>
             <b className={checked ? "is-done" : ""}>{checked ? `已打卡 ${checkin.streak}天` : "打卡领树果"}</b>
@@ -509,306 +473,157 @@ export function BlindBagPage() {
           <Link to="/dex" className="bb-warehouse-btn">
             图鉴 ({myUnlockedCount}/{ALL_POKEMON.length})
           </Link>
-          <span className="bb-step">{step}</span>
         </div>
       </div>
 
-      {/* 双宇宙切换胶囊 + 系列卡包选择栏（拆袋阶段展示） */}
-      {phase === "bag" && (
-        <>
-          <div className="dex-universe-bar is-compact" role="tablist" aria-label="盲袋宇宙切换">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={universe === "pokemon"}
-              className={cn("dex-universe-pill", universe === "pokemon" && "is-on is-pk")}
-              onClick={() => setUniverse("pokemon")}
-            >
-              🔴 宝可梦盲袋 <small>1,025 只</small>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={universe === "digimon"}
-              className={cn("dex-universe-pill", universe === "digimon" && "is-on is-dm")}
-              onClick={() => setUniverse("digimon")}
-            >
-              🔵 数码宝贝盲袋 <small>{ALL_DIGIMON.length} 只</small>
-            </button>
-          </div>
-
-          {universe === "pokemon" ? (
-            <div className="bb-series-bar" role="tablist" aria-label="选择宝可梦系列卡包">
-              {SERIES_LIST.map((s) => {
-                const on = s.id === series;
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={on}
-                    className={cn("bb-series-pill", on && "is-on")}
-                    style={on ? { borderColor: s.accent, background: `${s.accent}18`, color: s.accent } : undefined}
-                    onClick={() => setSeries(s.id)}
-                  >
-                    <PetIcon dexId={s.mascotId} className="bb-series-icon" />
-                    <span>{s.region}</span>
-                    <small>{s.gen === 0 ? "全9代" : `Gen${s.gen}`}</small>
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="bb-series-bar" role="tablist" aria-label="选择数码宝贝系列卡包">
-              {DIGIMON_SERIES_LIST.map((s) => {
-                const on = s.id === digiSeries;
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={on}
-                    className={cn("bb-series-pill", on && "is-on")}
-                    style={on ? { borderColor: s.accent, background: `${s.accent}18`, color: s.accent } : undefined}
-                    onClick={() => setDigiSeries(s.id)}
-                  >
-                    <img src={digimonArtUrl(s.mascotSlug)} alt="" className="bb-series-icon dm-thumb-img" />
-                    <span>{s.cn}</span>
-                    <small>{s.sub}</small>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </>
-      )}
-
-      {notice && (
-        <p className="relative z-9 mx-auto mb-1 max-w-[520px] px-4 text-center text-xs text-muted-foreground">
-          {notice}
-        </p>
-      )}
-
-      <div className="bb-stage">
-        {phase === "bag" ? (
-          <TearBag
-            key={`${round}-${universe}-${universe === "digimon" ? digiSeries : series}`}
-            sub={
-              universe === "digimon"
-                ? `${activeDigiMeta.cn} · ${activeDigiMeta.sub} · 官方 ${ALL_DIGIMON.length} 只`
-                : `${activeSeriesMeta.region}系列 · ${seriesChainCount} 条进化线 · ${activeSeriesMeta.range}`
-            }
-            hint="按住袋口，横向划开"
-            onRipStart={runDraw}
-            onRipped={handleRipped}
-          />
-        ) : (
-          <div className={cn("bb-cards", cards.length > 0 && "is-in")}>
-            {cards.length === 0 ? (
-              <p className="text-sm text-muted-foreground">正在拆袋……</p>
-            ) : (
-              cards.map((card, index) => (
-                <SpiritCard
-                  key={`${card.id}-${index}`}
-                  spirit={card.spirit}
-                  digimon={card.digimon}
-                  rarity={card.rarity}
-                  index={index}
-                  shiny={card.shiny}
-                  open={opened.has(index)}
-                  onOpen={() => handleOpen(index)}
-                />
-              ))
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* 动态放风草地 */}
-      {phase === "cards" && allOpen && (
-        <div className="bb-playground" ref={groundRef}>
-          <span className="bb-ground-tip">
-            放风草地 · 点击精灵释放原版招式/必杀技 · 拖拽互动 · 摸头/喂树果提升亲密度（树果 {fruits}）
-          </span>
-          <span className="bb-ground-line" aria-hidden />
-          {party.map((id, index) => {
-            if (isDigimonId(id)) {
-              const dm = digimonById(id);
-              if (!dm) return null;
-              return (
-                <InteractiveSpirit
-                  key={id}
-                  digimon={dm}
-                  mode="ground"
-                  seed={`${id}-${index}`}
-                  size={92}
-                  bounds={groundBounds}
-                  x0={groundBounds ? groundBounds.w * (0.1 + (0.72 * (index + 0.5)) / Math.max(1, party.length)) : undefined}
-                  spawnDelay={index * 130}
-                  stageLabel={dm.name}
-                  isFinal
-                  careVersion={careVersion}
-                  feedSignal={feedTick[id] ?? 0}
-                  canFeed={fruits > 0}
-                  onPoke={() => addCareTo(id)}
-                  onFeed={() => feedFruit(id)}
-                />
-              );
-            }
-            const st = evoStateOf(id);
-            if (!st) return null;
-            const inBond = bondPair ? bondPair.includes(index) : false;
-            const isShiny = shinySet.has(st.pokemon.dexId) || shinySet.has(st.pokemon.root);
-            return (
-              <InteractiveSpirit
-                key={id}
-                spirit={st.pokemon}
-                mode="ground"
-                seed={`${id}-${index}`}
-                size={96}
-                shiny={isShiny}
-                bounds={groundBounds}
-                x0={groundBounds ? groundBounds.w * (0.1 + (0.72 * (index + 0.5)) / Math.max(1, party.length)) : undefined}
-                spawnDelay={index * 130}
-                evoKey={st.pokemon.dexId}
-                stageLabel={st.pokemon.name}
-                growthPct={st.progress}
-                canEvolve={st.canEvolve}
-                isFinal={st.pokemon.evos.length === 0}
-                careVersion={careVersion}
-                bondTick={inBond ? bondTick : 0}
-                bondDir={bondPair && bondPair[0] === index ? -1 : 1}
-                feedSignal={feedTick[id] ?? 0}
-                canFeed={fruits > 0}
-                onPoke={() => addCareTo(id)}
-                onFeed={() => feedFruit(id)}
-                onEvolveClick={() => {
-                  if (st.options.length === 1) {
-                    confirmEvolve(id, st.options[0].target.dexId);
-                  } else if (st.options.length > 1) {
-                    setEvolveModalRootId(id);
-                  }
-                }}
-              />
-            );
-          })}
-
-          {eggActive && !hatchShow && (
-            <button
-              type="button"
-              className={cn("bb-egg", eggTaps > 0 && `is-tap-${Math.min(eggTaps, 7)}`)}
-              style={{ right: 14 }}
-              onClick={tapEgg}
-              title={`摸摸它（${eggTaps}/8）`}
-              aria-label="宝可梦蛋"
-            >
-              <svg viewBox="0 0 40 48">
-                <path
-                  d="M20 4c9 0 15 9 15 20c0 11-7 19-15 19S5 35 5 24C5 13 11 4 20 4z"
-                  fill="#f3ead8"
-                  stroke="#6b5138"
-                  strokeWidth="2.6"
-                />
-                <g stroke="#c9b48c" strokeWidth="1.8" fill="none">
-                  <path d="M9 20q5 3 10 0t10 0" />
-                  <path d="M12 30q4 3 8 0t8 0" />
-                </g>
-                {eggTaps >= 4 && <path d="M14 10l4 6-5 3" stroke="#6b5138" strokeWidth="2" fill="none" />}
-                {eggTaps >= 6 && <path d="M26 14l-3 6 5 3" stroke="#6b5138" strokeWidth="2" fill="none" />}
-              </svg>
-              <i>{eggTaps}/8</i>
-            </button>
-          )}
-
-          {hatchShow && (
-            <div className="bb-hatch" aria-hidden>
-              <span className="bb-hatch-flash" />
-              <span className="bb-hatch-pet">
-                <PetIcon id={hatchShow} animated />
-              </span>
-              <b>{spiritById(hatchShow)?.name ?? "???"} 破壳而出！</b>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* 我的同行队列快捷栏 */}
-      {phase === "cards" && mine.length > 0 && (
-        <div className="bb-roster">
-          <span className="bb-roster-title">我的宝可梦 · 点一只派出草地（同行最多 {PARTY_MAX} 只）</span>
-          <div className="bb-roster-row">
-            {mine.slice(0, 24).map((id) => {
-              const active = party.includes(id);
-              if (isDigimonId(id)) {
-                const dm = digimonById(id);
-                if (!dm) return null;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    className={cn("bb-roster-cell", active && "is-active")}
-                    onClick={() => summon(id)}
-                    title={`${dm.name} (${dm.levelCn} · ${dm.attrCn})`}
-                  >
-                    <span className="bb-roster-sprite">
-                      <img src={dm.imgUrl} alt={dm.name} className="dm-thumb-img" />
-                    </span>
-                    <i>{dm.name}</i>
-                  </button>
-                );
-              }
-              const st = evoStateOf(id);
-              if (!st) return null;
-              return (
+      {/* ===== 上区：3D 潮玩盲盒抽卡台（全屏牧场模式下折叠） ===== */}
+      {!sanctuaryFull && (
+        <section className="bx-draw-zone" aria-label="盲盒抽卡舞台">
+          {/* 双宇宙切换 + 系列主题卡包栏 */}
+          {phase === "box" && (
+            <>
+              <div className="dex-universe-bar is-compact" role="tablist" aria-label="盲盒宇宙切换">
                 <button
-                  key={id}
                   type="button"
-                  className={cn("bb-roster-cell", active && "is-active")}
-                  onClick={() => summon(id)}
-                  title={`${st.pokemon.name} (${formatDexNo(st.pokemon.dexId)})`}
+                  role="tab"
+                  aria-selected={universe === "pokemon"}
+                  className={cn("dex-universe-pill", universe === "pokemon" && "is-on is-pk")}
+                  onClick={() => setUniverse("pokemon")}
                 >
-                  <span className="bb-roster-sprite">
-                    <PetIcon dexId={st.pokemon.dexId} />
-                  </span>
-                  <i>{st.pokemon.name}</i>
+                  🔴 宝可梦盲盒 <small>1,025 只</small>
                 </button>
-              );
-            })}
-            {mine.length > 24 && (
-              <button type="button" className="bb-roster-cell" onClick={() => setWarehouseOpen(true)}>
-                <i>全部 {mine.length} 只…</i>
-              </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={universe === "digimon"}
+                  className={cn("dex-universe-pill", universe === "digimon" && "is-on is-dm")}
+                  onClick={() => setUniverse("digimon")}
+                >
+                  🔵 数码宝贝盲盒 <small>{ALL_DIGIMON.length} 只</small>
+                </button>
+              </div>
+
+              {universe === "pokemon" ? (
+                <div className="bb-series-bar" role="tablist" aria-label="选择宝可梦系列盲盒">
+                  {SERIES_LIST.map((s) => {
+                    const on = s.id === series;
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={on}
+                        className={cn("bb-series-pill", on && "is-on")}
+                        style={on ? { borderColor: s.accent, background: `${s.accent}18`, color: s.accent } : undefined}
+                        onClick={() => setSeries(s.id)}
+                      >
+                        <PetIcon dexId={s.mascotId} className="bb-series-icon" />
+                        <span>{s.region}</span>
+                        <small>{s.gen === 0 ? "全9代" : `Gen${s.gen}`}</small>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="bb-series-bar" role="tablist" aria-label="选择数码宝贝系列盲盒">
+                  {DIGIMON_SERIES_LIST.map((s) => {
+                    const on = s.id === digiSeries;
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={on}
+                        className={cn("bb-series-pill", on && "is-on")}
+                        style={on ? { borderColor: s.accent, background: `${s.accent}18`, color: s.accent } : undefined}
+                        onClick={() => setDigiSeries(s.id)}
+                      >
+                        <img src={digimonArtUrl(s.mascotSlug)} alt="" className="bb-series-icon dm-thumb-img" />
+                        <span>{s.cn}</span>
+                        <small>{s.sub}</small>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          )}
+
+          {notice && (
+            <p className="relative z-9 mx-auto mb-1 max-w-[520px] px-4 text-center text-xs text-muted-foreground">
+              {notice}
+            </p>
+          )}
+
+          <div className="bb-stage is-compact">
+            {phase === "box" ? (
+              <BlindBox3D
+                key={`${round}-${universe}-${universe === "digimon" ? digiSeries : series}`}
+                universe={universe}
+                title={universe === "digimon" ? activeDigiMeta.cn : `${activeSeriesMeta.region}系列`}
+                sub={
+                  universe === "digimon"
+                    ? `${activeDigiMeta.sub} · 官方 ${ALL_DIGIMON.length} 只`
+                    : `${seriesChainCount} 条进化线 · ${activeSeriesMeta.range}`
+                }
+                accent={universe === "digimon" ? activeDigiMeta.accent : activeSeriesMeta.accent}
+                mascotUrl={
+                  universe === "digimon"
+                    ? digimonArtUrl(activeDigiMeta.mascotSlug)
+                    : artworkUrl(activeSeriesMeta.mascotId)
+                }
+                busy={drawing}
+                onOpenBox={() => void handleOpenBox()}
+              />
+            ) : (
+              <CapsuleReveal
+                items={cards}
+                opened={opened}
+                onOpenOne={handleOpenCard}
+                onOpenAll={openAllCards}
+                onReset={resetToBox}
+              />
             )}
           </div>
-        </div>
+        </section>
       )}
 
-      {/* 全站集体进度条（轻量汇总 + 稀有度统计 + 直达 1025 全国图鉴） */}
-      <div className="bb-side-panel">
-        <div className="bb-recent">
-          <span>全站已现世 {collected} / {BASE_CHAINS.length} 条进化线</span>
-          {RARITY_ORDER.filter((rarity) => (stats?.by_rarity[rarity] ?? 0) > 0).map((rarity) => (
-            <span key={rarity} className="bb-chip" data-r={rarity}>
-              {RARITY[rarity].cn} {stats?.by_rarity[rarity]}
-            </span>
-          ))}
-        </div>
-      </div>
+      {/* ===== 下区：宽屏生态大牧场（常驻可见，永不消失！最多 8 只自由漫步 + 抛树果 + 切磋对招） ===== */}
+      <PetSanctuary
+        party={party}
+        fruits={fruits}
+        fullscreen={sanctuaryFull}
+        onToggleFullscreen={() => setSanctuaryFull((v) => !v)}
+        evoStateOf={evoStateOf}
+        shinySet={shinySet}
+        careVersion={careVersion}
+        feedTick={feedTick}
+        onPoke={addCareTo}
+        onFeed={feedFruit}
+        onEvolveClick={(id, st) => {
+          if (st.options.length === 1) confirmEvolve(id, st.options[0].target.dexId);
+          else if (st.options.length > 1) setEvolveModalRootId(id);
+        }}
+        onOpenWarehouse={() => setWarehouseOpen(true)}
+      />
 
+      {/* 底部轻量统计栏 */}
       <div className="bb-footer">
         <div className="bb-dex">
-          全站已拆 <b>{stats?.total_bags ?? 0}</b> 袋 · 我的图鉴 <b>{myUnlockedCount}</b> / {ALL_POKEMON.length}
-          {remaining !== null && <> · 今天还能拆 <b>{remaining}</b> 袋</>}
-          {bags > 0 && <> · 我拆了 <b>{bags}</b> 袋（蛋进度 {bags % 3}/3）</>}
+          全站已拆 <b>{stats?.total_bags ?? 0}</b> 盒 · 宝可梦已现世 <b>{collected}</b> / {BASE_CHAINS.length}
+          {RARITY_ORDER.filter((r) => (stats?.by_rarity[r] ?? 0) > 0).map((r) => (
+            <span key={r} className="bb-chip ml-1.5" data-r={r}>
+              {RARITY[r].cn} {stats?.by_rarity[r]}
+            </span>
+          ))}
+          {remaining !== null && <> · 今日还能抽 <b>{remaining}</b> 盒</>}
+          {bags > 0 && <> · 我已抽 <b>{bags}</b> 盒</>}
           {offline && <> · 离线</>}
           <span className="bb-credit">{ART_CREDIT}</span>
         </div>
-        <button type="button" className="bb-again" onClick={reset} disabled={phase === "bag"}>
-          {allOpen ? "再拆一袋" : phase === "bag" ? "先划开这袋" : "重来一袋"}
-        </button>
       </div>
 
-      {/* 分歧进化选择弹窗（如伊布 8 分支、拉鲁拉丝等） */}
+      {/* 分歧进化选择弹窗 */}
       {evolveModalRootId && evolveModalState && evolveModalState.options.length > 0 && (
         <div className="bb-warehouse" role="dialog" aria-label="选择进化路线" onClick={() => setEvolveModalRootId(null)}>
           <div className="bb-evo-modal" onClick={(e) => e.stopPropagation()}>
@@ -840,19 +655,19 @@ export function BlindBagPage() {
         </div>
       )}
 
-      {/* 宝可梦电脑箱（仓库） */}
+      {/* 电脑箱（仓库） */}
       {warehouseOpen && (
-        <div className="bb-warehouse" role="dialog" aria-label="宝可梦电脑箱" onClick={() => setWarehouseOpen(false)}>
+        <div className="bb-warehouse" role="dialog" aria-label="宠物电脑箱" onClick={() => setWarehouseOpen(false)}>
           <div className="bb-warehouse-panel" onClick={(e) => e.stopPropagation()}>
             <div className="bb-warehouse-head">
-              <b>宝可梦电脑箱</b>
+              <b>宠物电脑箱</b>
               <span>
-                已收服 {mine.length} 条进化线 · 草地 {party.length}/{PARTY_MAX} · 花园 {gardenIds.length}/{GARDEN_MAX}
+                已收服 {mine.length} 只 · 牧场 {party.length}/{PARTY_MAX} · 花园 {gardenIds.length}/{GARDEN_MAX}
               </span>
               <button type="button" className="bb-warehouse-close" onClick={() => setWarehouseOpen(false)}>✕</button>
             </div>
             <div className="bb-warehouse-grid">
-              {mine.length === 0 && <p className="bb-wh-empty">还没有收服宝可梦，先去拆一袋吧～</p>}
+              {mine.length === 0 && <p className="bb-wh-empty">还没有收服宠物，先开一盒盲盒吧～</p>}
               {mine.map((id) => {
                 const inParty = party.includes(id);
                 const inGarden = gardenIds.includes(id);
@@ -862,7 +677,11 @@ export function BlindBagPage() {
                   return (
                     <div key={id} className="bb-wh-cell">
                       <span className="bb-wh-art">
-                        <img src={dm.imgUrl} alt={dm.name} className="bb-sprite-img dm-thumb-img" />
+                        <img
+                          src={dm.imgUrl}
+                          alt={dm.name}
+                          className={cn("bb-sprite-img", dm.has3d ? "dm-3d-img" : "dm-thumb-img dm-blend")}
+                        />
                       </span>
                       <div className="bb-wh-info">
                         <b>
@@ -876,7 +695,7 @@ export function BlindBagPage() {
                       </div>
                       <div className="bb-wh-actions">
                         <button type="button" className={inParty ? "is-on" : ""} onClick={() => summon(id)}>
-                          {inParty ? "收回" : "放草地"}
+                          {inParty ? "收回" : "进牧场"}
                         </button>
                         <button type="button" className={inGarden ? "is-on" : ""} onClick={() => placeGarden(id)}>
                           {inGarden ? "出花园" : "放花园"}
@@ -905,9 +724,7 @@ export function BlindBagPage() {
                       <span className="bb-wh-grow">
                         <i style={{ width: `${st.progress}%` }} />
                       </span>
-                      <small>
-                        {p.moves.slice(0, 2).map((mv) => mv.name).join(" · ")}
-                      </small>
+                      <small>{p.moves.slice(0, 2).map((mv) => mv.name).join(" · ")}</small>
                     </div>
                     <div className="bb-wh-actions">
                       {st.canEvolve && (
@@ -923,7 +740,7 @@ export function BlindBagPage() {
                         </button>
                       )}
                       <button type="button" className={inParty ? "is-on" : ""} onClick={() => summon(id)}>
-                        {inParty ? "收回" : "放草地"}
+                        {inParty ? "收回" : "进牧场"}
                       </button>
                       <button type="button" className={inGarden ? "is-on" : ""} onClick={() => placeGarden(id)}>
                         {inGarden ? "出花园" : "放花园"}

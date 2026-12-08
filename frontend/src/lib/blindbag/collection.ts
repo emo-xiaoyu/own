@@ -118,7 +118,7 @@ export function doCheckin(): { ok: boolean; reward: number; streak: number } {
 const PARTY_KEY = "greenhouse-blindbag-party";
 const GARDEN_KEY = "greenhouse-garden-pets";
 
-export const PARTY_MAX = 4;
+export const PARTY_MAX = 8;
 export const GARDEN_MAX = 4;
 
 function readIds(key: string): string[] {
