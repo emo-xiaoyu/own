@@ -23,7 +23,9 @@ router = APIRouter(prefix="/coding", tags=["coding"])
 
 IGNORE_DIRS = {".git", "node_modules", ".venv", "__pycache__", "dist", "build", ".next", ".pytest_cache"}
 STORAGE_DIR = Path(__file__).resolve().parents[2] / "storage"
+SESSIONS_DIR = STORAGE_DIR / "coding_sessions"
 STORAGE_DIR.mkdir(parents=True, exist_ok=True)
+SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
 INTEGRATIONS_FILE = STORAGE_DIR / "integrations.json"
 
 
@@ -61,6 +63,30 @@ def _load_integrations() -> dict:
 def _save_integrations(data: dict) -> None:
     INTEGRATIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
     INTEGRATIONS_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _session_file(task_id: int) -> Path:
+    return SESSIONS_DIR / f"task_{task_id}.json"
+
+
+def _load_session_state(task_id: int) -> dict:
+    f = _session_file(task_id)
+    if not f.is_file():
+        return {"messages": [], "claude_session_id": "", "branch": "", "repo_full_name": "", "pr_url": ""}
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+        data.setdefault("messages", [])
+        data.setdefault("claude_session_id", "")
+        data.setdefault("branch", "")
+        data.setdefault("repo_full_name", "")
+        data.setdefault("pr_url", "")
+        return data
+    except Exception:
+        return {"messages": [], "claude_session_id": "", "branch": "", "repo_full_name": "", "pr_url": ""}
+
+
+def _save_session_state(task_id: int, state: dict) -> None:
+    _session_file(task_id).write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def _github_token() -> str:
@@ -103,6 +129,12 @@ class ProposedFile(BaseModel):
     content: str
 
 
+class SessionMessage(BaseModel):
+    role: str  # user | assistant
+    content: str
+    created_at: str = ""
+
+
 class CodingTaskIn(BaseModel):
     project_id: int | None = None
     workspace_path: str = Field(min_length=1, max_length=500)
@@ -113,17 +145,22 @@ class CodingTaskIn(BaseModel):
 class ClaudeConfigIn(BaseModel):
     protocol: str = Field(default="anthropic", pattern="^(openai|openai_responses|anthropic)$")
     base_url: str = Field(min_length=1, max_length=400)
-    api_key: str = Field(default="", max_length=400)  # 留空保留旧密钥
+    api_key: str = Field(default="", max_length=400)
     model: str = Field(min_length=1, max_length=120)
 
 
 class ClaudeRunIn(BaseModel):
     project_id: int | None = None
     workspace_path: str = ""
-    repo_full_name: str = ""  # 例如 emo-xiaoyu/own
+    repo_full_name: str = ""
     title: str = Field(min_length=1, max_length=240)
     instruction: str = Field(min_length=1, max_length=4000)
-    auto_pr: bool = True
+    auto_pr: bool = False  # 多轮会话默认先在分支改代码审查，满意后一键提 PR
+
+
+class FollowUpMessageIn(BaseModel):
+    message: str = Field(min_length=1, max_length=4000)
+    auto_pr: bool = False
 
 
 class GitHubConfigIn(BaseModel):
@@ -131,7 +168,7 @@ class GitHubConfigIn(BaseModel):
 
 
 class GitHubCloneIn(BaseModel):
-    full_name: str = Field(min_length=3, max_length=200)  # owner/repo
+    full_name: str = Field(min_length=3, max_length=200)
     create_project: bool = True
 
 
@@ -145,6 +182,11 @@ class CodingTaskOut(BaseModel):
     plan_md: str
     proposed_files: list[ProposedFile]
     command_log: str
+    messages: list[SessionMessage] = []
+    branch: str = ""
+    repo_full_name: str = ""
+    pr_url: str = ""
+    claude_session_id: str = ""
     created_at: datetime
     updated_at: datetime
 
@@ -159,6 +201,12 @@ def _to_out(row: CodingTask) -> CodingTaskOut:
         files = [ProposedFile(**f) for f in json.loads(row.proposed_files_json or "[]")]
     except Exception:
         files = []
+    st = _load_session_state(row.id)
+    msgs = [SessionMessage(**m) for m in st.get("messages", []) if isinstance(m, dict)]
+    if not msgs and row.instruction:
+        msgs = [SessionMessage(role="user", content=row.instruction, created_at=row.created_at.isoformat())]
+        if row.plan_md and row.status != "running":
+            msgs.append(SessionMessage(role="assistant", content=row.plan_md, created_at=row.updated_at.isoformat()))
     return CodingTaskOut(
         id=row.id,
         project_id=row.project_id,
@@ -169,6 +217,11 @@ def _to_out(row: CodingTask) -> CodingTaskOut:
         plan_md=row.plan_md,
         proposed_files=files,
         command_log=row.command_log,
+        messages=msgs,
+        branch=st.get("branch", ""),
+        repo_full_name=st.get("repo_full_name", ""),
+        pr_url=st.get("pr_url", ""),
+        claude_session_id=st.get("claude_session_id", ""),
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
@@ -282,6 +335,73 @@ async def _clone_or_pull_repo(full_name: str) -> Path:
             raise HTTPException(status_code=502, detail=f"克隆仓库失败：{err[-300:]}")
 
     return target
+
+
+async def _push_and_create_pr(
+    workspace: Path,
+    branch_name: str,
+    title: str,
+    instruction: str,
+    repo_full_name: str,
+    log,
+) -> str:
+    git_bin = shutil.which("git")
+    if not git_bin or not (workspace / ".git").is_dir():
+        raise RuntimeError("当前工作区不是有效的 Git 仓库")
+
+    await _run_proc([git_bin, "config", "user.name", "Kora Bot"], cwd=workspace)
+    await _run_proc([git_bin, "config", "user.email", "kora@bot.local"], cwd=workspace)
+
+    default_branch = "main"
+    code, sym, _ = await _run_proc([git_bin, "symbolic-ref", "refs/remotes/origin/HEAD"], cwd=workspace)
+    if code == 0 and sym.strip():
+        default_branch = sym.strip().split("/")[-1]
+
+    _, st_out, _ = await _run_proc([git_bin, "status", "--short"], cwd=workspace)
+    changed_summary = st_out.strip()
+    if changed_summary:
+        await _run_proc([git_bin, "add", "-A"], cwd=workspace)
+        await _run_proc([git_bin, "commit", "-m", f"feat(kora): {title}"], cwd=workspace)
+        log("已提交本地改动到分支 " + branch_name)
+
+    p_code, _, p_err = await _run_proc(
+        [git_bin, "push", "-u", "origin", branch_name], cwd=workspace, timeout=120
+    )
+    if p_code != 0:
+        raise RuntimeError(f"推送分支失败：{p_err[-400:]}")
+    log(f"已推送分支 {branch_name} 到 origin")
+
+    token = _github_token()
+    inferred_repo = repo_full_name
+    if not inferred_repo:
+        _, r_url, _ = await _run_proc([git_bin, "remote", "get-url", "origin"], cwd=workspace)
+        m = re.search(r"github\.com[:/]([^/]+/[^/.]+)", r_url)
+        if m:
+            inferred_repo = m.group(1)
+
+    if not (token and inferred_repo):
+        return ""
+
+    async with httpx.AsyncClient(timeout=20.0) as client:
+        pr_resp = await client.post(
+            f"https://api.github.com/repos/{inferred_repo}/pulls",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/vnd.github+json",
+            },
+            json={
+                "title": f"[Kora] {title}",
+                "head": branch_name,
+                "base": default_branch,
+                "body": f"由 Kora 云端编码会话自动提交。\n\n### 任务说明\n{instruction}\n\n### 变更文件\n```\n{changed_summary or '见 commit 历史'}\n```",
+            },
+        )
+        if pr_resp.status_code in (200, 201):
+            pr_url = pr_resp.json().get("html_url", "")
+            log(f"GitHub PR 已创建：{pr_url}")
+            return pr_url
+        log(f"PR API 返回 {pr_resp.status_code}：{pr_resp.text[:260]}")
+        return ""
 
 
 # ==================== 能力探测 & 国产大模型 / GitHub 配置 ====================
@@ -438,17 +558,17 @@ async def clone_github_repo(
     }
 
 
-# ==================== 云端 Claude Code (国产大模型直连) 调度引擎 ====================
+# ==================== 多轮持续会话引擎（Anthropic Claude Code --resume + OpenAI 多步工具 Agent） ====================
 
 async def _run_openai_coding_agent(
     workspace: Path,
-    instruction: str,
+    history_messages: list[dict],
     cc: dict[str, str],
     log,
 ) -> tuple[int, str, str]:
-    """当协议为 OpenAI Chat Completions 或 OpenAI Responses 时，使用多步工具 Agent 自主读写代码。"""
+    """支持多轮上下文的自主编码工具 Agent（兼容 OpenAI Chat Completions & OpenAI Responses）。"""
     from deepagents import create_deep_agent
-    from langchain_core.messages import HumanMessage
+    from langchain_core.messages import AIMessage, HumanMessage
     from langchain_core.tools import tool
 
     root = workspace.resolve()
@@ -487,8 +607,8 @@ async def _run_openai_coding_agent(
 
     @tool
     async def run_check(command: str) -> str:
-        """在项目根目录执行安全校验命令（git status / git diff / python / node）。"""
-        allowed = ("git status", "git diff", "python", "pytest", "node ", "npm run ")
+        """在项目根目录执行安全校验/审查命令（git status / git diff / python / pytest / node / npm）。"""
+        allowed = ("git status", "git diff", "git log", "python", "pytest", "node ", "npm ", "ls", "find")
         if not any(command.strip().startswith(a) for a in allowed):
             return f"拒绝执行非白名单命令：{command}"
         proc = await asyncio.create_subprocess_shell(
@@ -498,7 +618,7 @@ async def _run_openai_coding_agent(
             stderr=asyncio.subprocess.PIPE,
         )
         out, err = await asyncio.wait_for(proc.communicate(), timeout=60)
-        return f"[exit {proc.returncode}]\n{out.decode('utf-8', errors='replace')[-2000:]}\n{err.decode('utf-8', errors='replace')[-1000:]}"
+        return f"[exit {proc.returncode}]\n{out.decode('utf-8', errors='replace')[-2500:]}\n{err.decode('utf-8', errors='replace')[-1000:]}"
 
     llm = build_chat_model(
         cc["protocol"],
@@ -512,12 +632,22 @@ async def _run_openai_coding_agent(
         model=llm,
         tools=[list_files, read_file, write_file, run_check],
         system_prompt=(
-            "你是 Kora 云端自主编码 Agent。请先用 list_files 和 read_file 了解项目结构，再用 write_file 精确修改或新建文件，"
-            "最后简洁总结你修改了哪些文件及原因。务必使用中文回复。"
+            f"你是 Kora 云端自主编码 Agent，当前工作目录是 `{root}`。"
+            "这是一个多轮持续会话，你可以记住前面轮次的所有讨论和修改。"
+            "遇到改代码、查代码、审代码需求时，务必使用 list_files / read_file / write_file / run_check 真实操作磁盘上的仓库文件，不要凭空臆测。默认用中文回复。"
         ),
     )
-    log(f"启动云端多步工具 Agent（协议：{cc['protocol']}，模型：{cc['model']}）…")
-    res = await agent.ainvoke({"messages": [HumanMessage(content=instruction)]})
+
+    lc_msgs = []
+    # 保留最近 16 轮上下文（控制 token 预算）
+    for m in history_messages[-16:]:
+        if m.get("role") == "user":
+            lc_msgs.append(HumanMessage(content=str(m.get("content") or "")))
+        elif m.get("role") == "assistant":
+            lc_msgs.append(AIMessage(content=str(m.get("content") or "")))
+
+    log(f"运行云端多步工具 Agent（模型：{cc['model']}，上下文 {len(lc_msgs)} 条）…")
+    res = await agent.ainvoke({"messages": lc_msgs})
     msgs = res.get("messages") or []
     final_text = ""
     if msgs:
@@ -529,41 +659,41 @@ async def _run_openai_coding_agent(
             final_text = "\n".join(
                 str(x.get("text") or "") for x in content if isinstance(x, dict) and x.get("text")
             )
-    return 0, final_text or "已完成代码修改。", ""
+    return 0, final_text or "已完成本轮操作。", ""
 
 
-async def _execute_claude_background(
+async def _execute_session_turn(
     task_id: int,
     workspace: Path,
-    repo_full_name: str,
-    title: str,
-    instruction: str,
+    user_message: str,
     auto_pr: bool,
 ):
     claude_bin = _find_claude()
     git_bin = shutil.which("git")
     cc = _claude_cfg()
+    state = _load_session_state(task_id)
+    branch_name = state.get("branch") or f"kora/task-{task_id}"
+    state["branch"] = branch_name
+
     logs: list[str] = []
 
     def log(msg: str):
         logs.append(f"[{datetime.now().strftime('%H:%M:%S')}] {msg}")
 
     status_final = "done"
-    plan_md = ""
-    engine_label = f"Claude Code ({cc['model']})" if cc["protocol"] == "anthropic" else f"Kora Agent ({cc['model']} · {cc['protocol']})"
+    assistant_reply = ""
 
     try:
-        branch_name = f"kora/task-{task_id}"
-        default_branch = "main"
-
         if git_bin and (workspace / ".git").is_dir():
             await _run_proc([git_bin, "config", "user.name", "Kora Bot"], cwd=workspace)
             await _run_proc([git_bin, "config", "user.email", "kora@bot.local"], cwd=workspace)
-            code, sym, _ = await _run_proc([git_bin, "symbolic-ref", "refs/remotes/origin/HEAD"], cwd=workspace)
-            if code == 0 and sym.strip():
-                default_branch = sym.strip().split("/")[-1]
-            await _run_proc([git_bin, "checkout", "-B", branch_name], cwd=workspace)
-            log(f"已切换至开发分支 {branch_name}（基线：{default_branch}）")
+            # 切到该会话专属分支（已存在则直接 checkout 保留前面轮次改动）
+            c_chk, _, _ = await _run_proc([git_bin, "rev-parse", "--verify", branch_name], cwd=workspace)
+            if c_chk == 0:
+                await _run_proc([git_bin, "checkout", branch_name], cwd=workspace)
+            else:
+                await _run_proc([git_bin, "checkout", "-b", branch_name], cwd=workspace)
+                log(f"已创建会话分支 {branch_name}")
 
         if cc["protocol"] == "anthropic" and claude_bin:
             env = os.environ.copy()
@@ -576,111 +706,86 @@ async def _execute_claude_background(
             env["DISABLE_TELEMETRY"] = "1"
             env["DISABLE_AUTOUPDATER"] = "1"
 
-            log(f"启动云端 Claude Code ({cc['model']} @ {cc['base_url']})…")
-            code, stdout, stderr = await _run_proc(
-                [
-                    claude_bin,
-                    "-p",
-                    instruction,
-                    "--dangerously-skip-permissions",
-                    "--output-format",
-                    "text",
-                    "--model",
-                    cc["model"],
-                ],
-                cwd=workspace,
-                timeout=600,
-                env=env,
-            )
-        else:
-            code, stdout, stderr = await _run_openai_coding_agent(workspace, instruction, cc, log)
+            cmd = [
+                claude_bin,
+                "-p",
+                user_message,
+                "--dangerously-skip-permissions",
+                "--output-format",
+                "json",
+                "--model",
+                cc["model"],
+            ]
+            if state.get("claude_session_id"):
+                cmd.extend(["--resume", state["claude_session_id"]])
+                log(f"续接 Claude Code 会话 ({state['claude_session_id'][:10]}…)…")
+            else:
+                log(f"启动新 Claude Code 会话 ({cc['model']})…")
 
-        if stdout.strip():
-            log("执行输出：\n" + stdout.strip()[-3500:])
-        if stderr.strip():
-            log("stderr：\n" + stderr.strip()[-1500:])
-
-        if code != 0:
-            status_final = "failed"
-            plan_md = (
-                f"## ❌ {engine_label} 执行失败（退出码 {code}）\n\n"
-                f"请检查接口协议（`{cc['protocol']}`）、地址（`{cc['base_url']}`）、API Key 与模型名（`{cc['model']}`）是否正确。\n\n"
-                f"```\n{(stderr or stdout)[-2000:]}\n```"
-            )
-        else:
-            pr_url = ""
-            changed_summary = ""
-            if git_bin and (workspace / ".git").is_dir():
-                _, st_out, _ = await _run_proc([git_bin, "status", "--short"], cwd=workspace)
-                changed_summary = st_out.strip()
-                if changed_summary and auto_pr:
-                    log("检测到代码改动，正在自动 commit 并推送到 GitHub…")
-                    await _run_proc([git_bin, "add", "-A"], cwd=workspace)
-                    await _run_proc([git_bin, "commit", "-m", f"feat(kora): {title}"], cwd=workspace)
-                    p_code, _, p_err = await _run_proc(
-                        [git_bin, "push", "-u", "origin", branch_name], cwd=workspace, timeout=120
-                    )
-                    if p_code == 0:
-                        log(f"已推送分支 {branch_name} 到 origin")
-                        token = _github_token()
-                        inferred_repo = repo_full_name
-                        if not inferred_repo:
-                            _, r_url, _ = await _run_proc([git_bin, "remote", "get-url", "origin"], cwd=workspace)
-                            m = re.search(r"github\.com[:/]([^/]+/[^/.]+)", r_url)
-                            if m:
-                                inferred_repo = m.group(1)
-                        if token and inferred_repo:
-                            async with httpx.AsyncClient(timeout=20.0) as client:
-                                pr_resp = await client.post(
-                                    f"https://api.github.com/repos/{inferred_repo}/pulls",
-                                    headers={
-                                        "Authorization": f"Bearer {token}",
-                                        "Accept": "application/vnd.github+json",
-                                    },
-                                    json={
-                                        "title": f"[Kora] {title}",
-                                        "head": branch_name,
-                                        "base": default_branch,
-                                        "body": (
-                                            f"由 Kora 云端调度 **{engine_label}** 自动完成。\n\n"
-                                            f"### 任务需求\n{instruction}\n\n"
-                                            f"### 变更文件\n```\n{changed_summary}\n```"
-                                        ),
-                                    },
-                                )
-                                if pr_resp.status_code in (200, 201):
-                                    pr_url = pr_resp.json().get("html_url", "")
-                                    log(f"GitHub PR 已创建：{pr_url}")
-                                else:
-                                    log(f"创建 PR 返回 {pr_resp.status_code}：{pr_resp.text[:300]}")
+            code, stdout, stderr = await _run_proc(cmd, cwd=workspace, timeout=600, env=env)
+            if code == 0 and stdout.strip():
+                try:
+                    parsed = json.loads(stdout.strip().splitlines()[-1])
+                    if isinstance(parsed, dict):
+                        if parsed.get("session_id"):
+                            state["claude_session_id"] = str(parsed["session_id"])
+                        assistant_reply = str(parsed.get("result") or stdout.strip())
                     else:
-                        log(f"推送分支失败：{p_err[-400:]}")
+                        assistant_reply = stdout.strip()
+                except Exception:
+                    assistant_reply = stdout.strip()
+            else:
+                status_final = "failed"
+                assistant_reply = f"❌ Claude Code 执行失败（退出码 {code}）：\n```\n{(stderr or stdout)[-2000:]}\n```"
+                log(assistant_reply)
+        else:
+            code, stdout, stderr = await _run_openai_coding_agent(
+                workspace, state["messages"], cc, log
+            )
+            if code == 0:
+                assistant_reply = stdout.strip()
+            else:
+                status_final = "failed"
+                assistant_reply = f"❌ 执行失败：\n```\n{(stderr or stdout)[-2000:]}\n```"
 
-            parts = [f"## ✅ {engine_label} 执行完成"]
-            if pr_url:
-                parts.append(f"\n🔗 **GitHub Pull Request**：[{pr_url}]({pr_url})\n")
-            if changed_summary:
-                parts.append(f"### 变更文件\n```\n{changed_summary}\n```")
-            if stdout.strip():
-                parts.append(f"### 执行摘要\n{stdout.strip()[-3000:]}")
-            plan_md = "\n\n".join(parts)
+        if status_final == "done" and auto_pr:
+            try:
+                pr_url = await _push_and_create_pr(
+                    workspace,
+                    branch_name,
+                    state.get("title") or f"task-{task_id}",
+                    user_message,
+                    state.get("repo_full_name", ""),
+                    log,
+                )
+                if pr_url:
+                    state["pr_url"] = pr_url
+                    assistant_reply += f"\n\n🔗 **已创建 GitHub PR**：[{pr_url}]({pr_url})"
+            except Exception as pe:
+                log(f"自动提 PR 失败：{pe}")
 
     except Exception as e:
         status_final = "failed"
+        assistant_reply = f"❌ 执行异常：`{e}`"
         log(f"异常终止：{e}")
-        plan_md = f"## ❌ 执行异常\n\n`{e}`"
+
+    state["messages"].append(
+        {"role": "assistant", "content": assistant_reply, "created_at": datetime.now().isoformat()}
+    )
+    _save_session_state(task_id, state)
 
     async with SessionLocal() as db:
         row = await db.get(CodingTask, task_id)
         if row:
             row.status = status_final
-            row.plan_md = plan_md
-            row.command_log = "\n".join(logs)
+            row.plan_md = assistant_reply
+            prev_log = row.command_log + "\n" if row.command_log else ""
+            row.command_log = (prev_log + "\n".join(logs))[-8000:]
             await db.commit()
 
 
 @router.post("/claude/run", response_model=CodingTaskOut, status_code=status.HTTP_201_CREATED)
-async def run_claude_task(
+async def create_coding_session(
     body: ClaudeRunIn,
     db: AsyncSession = Depends(get_db),
     _user=Depends(get_current_user),
@@ -707,24 +812,126 @@ async def run_claude_task(
         title=body.title.strip(),
         instruction=body.instruction.strip(),
         status="running",
-        plan_md=f"> ⚡ 云端 Claude Code（模型：`{cc['model']}`）正在分析代码并自动修改，页面每 3 秒自动刷新…",
+        plan_md="",
         proposed_files_json="[]",
-        command_log=f"[{datetime.now().strftime('%H:%M:%S')}] 任务已入队，目标目录：{ws}",
+        command_log=f"[{datetime.now().strftime('%H:%M:%S')}] 新建编码会话，目标目录：{ws}",
     )
     db.add(task)
     await db.commit()
     await db.refresh(task)
 
-    asyncio.create_task(
-        _execute_claude_background(
-            task.id,
-            ws,
-            body.repo_full_name.strip(),
-            body.title.strip(),
-            body.instruction.strip(),
-            body.auto_pr,
+    state = {
+        "title": body.title.strip(),
+        "branch": f"kora/task-{task.id}",
+        "repo_full_name": body.repo_full_name.strip(),
+        "pr_url": "",
+        "claude_session_id": "",
+        "messages": [
+            {"role": "user", "content": body.instruction.strip(), "created_at": datetime.now().isoformat()}
+        ],
+    }
+    _save_session_state(task.id, state)
+
+    asyncio.create_task(_execute_session_turn(task.id, ws, body.instruction.strip(), body.auto_pr))
+    return _to_out(task)
+
+
+@router.post("/tasks/{task_id}/messages", response_model=CodingTaskOut)
+async def send_followup_message(
+    task_id: int,
+    body: FollowUpMessageIn,
+    db: AsyncSession = Depends(get_db),
+    _user=Depends(get_current_user),
+):
+    """在已有编码会话中继续多轮对话（保留完整上下文与同一分支改动）。"""
+    task = await db.get(CodingTask, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="编码会话不存在")
+    if task.status == "running":
+        raise HTTPException(status_code=409, detail="上一轮指令正在执行中，请稍候…")
+
+    ws = _resolve_workspace(task.workspace_path)
+    state = _load_session_state(task.id)
+    if not state["messages"] and task.instruction:
+        state["messages"].append(
+            {"role": "user", "content": task.instruction, "created_at": task.created_at.isoformat()}
         )
+        if task.plan_md:
+            state["messages"].append(
+                {"role": "assistant", "content": task.plan_md, "created_at": task.updated_at.isoformat()}
+            )
+    state["messages"].append(
+        {"role": "user", "content": body.message.strip(), "created_at": datetime.now().isoformat()}
     )
+    _save_session_state(task.id, state)
+
+    task.status = "running"
+    await db.commit()
+    await db.refresh(task)
+
+    asyncio.create_task(_execute_session_turn(task.id, ws, body.message.strip(), body.auto_pr))
+    return _to_out(task)
+
+
+@router.get("/tasks/{task_id}/diff")
+async def get_session_diff(
+    task_id: int,
+    db: AsyncSession = Depends(get_db),
+    _user=Depends(get_current_user),
+):
+    """实时审查当前会话工作区的 git status 与 git diff。"""
+    task = await db.get(CodingTask, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="编码会话不存在")
+    ws = _resolve_workspace(task.workspace_path)
+    git_bin = shutil.which("git")
+    if not git_bin or not (ws / ".git").is_dir():
+        return {"status": "", "diff": "当前目录不是 Git 仓库"}
+    _, st, _ = await _run_proc([git_bin, "status", "--short"], cwd=ws)
+    _, df, _ = await _run_proc([git_bin, "diff"], cwd=ws)
+    return {"status": st.strip(), "diff": df[:20000]}
+
+
+@router.post("/tasks/{task_id}/pr", response_model=CodingTaskOut)
+async def create_session_pr(
+    task_id: int,
+    db: AsyncSession = Depends(get_db),
+    _user=Depends(get_current_user),
+):
+    """审查满意后，一键提交当前会话的所有改动并创建 GitHub Pull Request。"""
+    task = await db.get(CodingTask, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="编码会话不存在")
+    ws = _resolve_workspace(task.workspace_path)
+    state = _load_session_state(task.id)
+    branch_name = state.get("branch") or f"kora/task-{task.id}"
+    logs: list[str] = []
+
+    def log(msg: str):
+        logs.append(f"[{datetime.now().strftime('%H:%M:%S')}] {msg}")
+
+    try:
+        pr_url = await _push_and_create_pr(
+            ws, branch_name, task.title, task.instruction, state.get("repo_full_name", ""), log
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+    if pr_url:
+        state["pr_url"] = pr_url
+        state["messages"].append(
+            {
+                "role": "assistant",
+                "content": f"🚀 已推送分支 `{branch_name}` 并创建 GitHub Pull Request：\n[{pr_url}]({pr_url})",
+                "created_at": datetime.now().isoformat(),
+            }
+        )
+        _save_session_state(task.id, state)
+
+    prev_log = task.command_log + "\n" if task.command_log else ""
+    task.command_log = (prev_log + "\n".join(logs))[-8000:]
+    await db.commit()
+    await db.refresh(task)
     return _to_out(task)
 
 
@@ -922,5 +1129,8 @@ async def delete_coding_task(
     task = await db.get(CodingTask, task_id)
     if not task:
         raise HTTPException(status_code=404, detail="编码任务不存在")
+    sf = _session_file(task_id)
+    if sf.is_file():
+        sf.unlink()
     await db.delete(task)
     await db.commit()
