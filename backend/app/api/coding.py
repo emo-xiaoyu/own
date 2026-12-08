@@ -16,6 +16,7 @@ from app.core.deps import get_current_user, get_db
 from app.db.session import SessionLocal
 from app.models.coding_task import CodingTask
 from app.models.project import Project
+from app.services import runtime_config
 from app.services.llm_helper import complete_text
 
 router = APIRouter(prefix="/coding", tags=["coding"])
@@ -38,11 +39,11 @@ def _workspaces_root() -> Path:
     return p
 
 
-def _find_agy() -> str | None:
-    found = shutil.which("agy")
+def _find_claude() -> str | None:
+    found = shutil.which("claude")
     if found:
         return found
-    for candidate in ("/usr/local/bin/agy", "/root/.local/bin/agy"):
+    for candidate in ("/usr/local/bin/claude", "/usr/bin/claude"):
         if Path(candidate).is_file():
             return candidate
     return None
@@ -70,6 +71,23 @@ def _github_token() -> str:
     ).strip()
 
 
+def _claude_cfg() -> dict[str, str]:
+    cfg = _load_integrations()
+    base_url = (cfg.get("claude_base_url") or os.environ.get("ANTHROPIC_BASE_URL", "")).strip()
+    api_key = (cfg.get("claude_api_key") or os.environ.get("ANTHROPIC_AUTH_TOKEN", "")).strip()
+    model = (cfg.get("claude_model") or os.environ.get("ANTHROPIC_MODEL", "")).strip()
+
+    # 若未单独配置 Claude Code，但系统设置里已配置了 anthropic 协议模型，自动兜底复用
+    if not api_key and runtime_config.chat_configured():
+        rc = runtime_config.chat()
+        if rc.protocol == "anthropic":
+            base_url = base_url or rc.base_url
+            api_key = rc.api_key
+            model = model or rc.model
+
+    return {"base_url": base_url, "api_key": api_key, "model": model}
+
+
 class ProposedFile(BaseModel):
     path: str
     summary: str = ""
@@ -83,7 +101,13 @@ class CodingTaskIn(BaseModel):
     instruction: str = Field(min_length=1, max_length=4000)
 
 
-class AgyRunIn(BaseModel):
+class ClaudeConfigIn(BaseModel):
+    base_url: str = Field(min_length=1, max_length=400)
+    api_key: str = Field(default="", max_length=400)  # 留空保留旧密钥
+    model: str = Field(min_length=1, max_length=120)
+
+
+class ClaudeRunIn(BaseModel):
     project_id: int | None = None
     workspace_path: str = ""
     repo_full_name: str = ""  # 例如 emo-xiaoyu/own
@@ -199,10 +223,16 @@ def _parse_json_block(text: str) -> dict | None:
         return None
 
 
-async def _run_proc(cmd: list[str], cwd: Path, timeout: int = 120) -> tuple[int, str, str]:
+async def _run_proc(
+    cmd: list[str],
+    cwd: Path,
+    timeout: int = 120,
+    env: dict[str, str] | None = None,
+) -> tuple[int, str, str]:
     proc = await asyncio.create_subprocess_exec(
         *cmd,
         cwd=str(cwd),
+        env=env,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
@@ -244,30 +274,54 @@ async def _clone_or_pull_repo(full_name: str) -> Path:
     return target
 
 
-# ==================== 能力探测 & GitHub 直连 ====================
+# ==================== 能力探测 & 国产大模型 / GitHub 配置 ====================
 
 @router.get("/capabilities")
 async def coding_capabilities(_user=Depends(get_current_user)):
-    agy_bin = _find_agy()
+    claude_bin = _find_claude()
     git_bin = shutil.which("git")
-    agy_version = ""
-    if agy_bin:
+    claude_version = ""
+    if claude_bin:
         try:
-            code, out, _ = await _run_proc([agy_bin, "--version"], cwd=_workspaces_root(), timeout=10)
+            code, out, _ = await _run_proc([claude_bin, "--version"], cwd=_workspaces_root(), timeout=10)
             if code == 0:
-                agy_version = out.strip().splitlines()[-1]
+                claude_version = out.strip().splitlines()[0]
         except Exception:
-            agy_version = "installed"
+            claude_version = "installed"
 
     cfg = _load_integrations()
+    cc = _claude_cfg()
     return {
-        "agy_available": bool(agy_bin),
-        "agy_path": agy_bin or "",
-        "agy_version": agy_version,
+        "claude_available": bool(claude_bin),
+        "claude_path": claude_bin or "",
+        "claude_version": claude_version,
+        "claude_configured": bool(cc["base_url"] and cc["api_key"] and cc["model"]),
+        "claude_base_url": cc["base_url"],
+        "claude_model": cc["model"],
         "git_available": bool(git_bin),
         "github_configured": bool(_github_token()),
         "github_username": cfg.get("github_username", ""),
         "workspaces_root": str(_workspaces_root()),
+    }
+
+
+@router.post("/claude/config")
+async def save_claude_config(
+    body: ClaudeConfigIn,
+    _user=Depends(get_current_user),
+):
+    cfg = _load_integrations()
+    api_key = body.api_key.strip() or cfg.get("claude_api_key", "")
+    if not api_key:
+        raise HTTPException(status_code=400, detail="请填写国产大模型的 API Key")
+    cfg["claude_base_url"] = body.base_url.strip().rstrip("/")
+    cfg["claude_api_key"] = api_key
+    cfg["claude_model"] = body.model.strip()
+    _save_integrations(cfg)
+    return {
+        "claude_configured": True,
+        "claude_base_url": cfg["claude_base_url"],
+        "claude_model": cfg["claude_model"],
     }
 
 
@@ -369,9 +423,9 @@ async def clone_github_repo(
     }
 
 
-# ==================== 云端 Antigravity (agy) 真实调度引擎 ====================
+# ==================== 云端 Claude Code (国产大模型直连) 调度引擎 ====================
 
-async def _execute_agy_background(
+async def _execute_claude_background(
     task_id: int,
     workspace: Path,
     repo_full_name: str,
@@ -379,8 +433,9 @@ async def _execute_agy_background(
     instruction: str,
     auto_pr: bool,
 ):
-    agy_bin = _find_agy()
+    claude_bin = _find_claude()
     git_bin = shutil.which("git")
+    cc = _claude_cfg()
     logs: list[str] = []
 
     def log(msg: str):
@@ -396,30 +451,48 @@ async def _execute_agy_background(
         if git_bin and (workspace / ".git").is_dir():
             await _run_proc([git_bin, "config", "user.name", "Kora Bot"], cwd=workspace)
             await _run_proc([git_bin, "config", "user.email", "kora@bot.local"], cwd=workspace)
-            # 识别默认分支
             code, sym, _ = await _run_proc([git_bin, "symbolic-ref", "refs/remotes/origin/HEAD"], cwd=workspace)
             if code == 0 and sym.strip():
                 default_branch = sym.strip().split("/")[-1]
-            # 切出新分支
             await _run_proc([git_bin, "checkout", "-B", branch_name], cwd=workspace)
             log(f"已切换至开发分支 {branch_name}（基线：{default_branch}）")
 
-        log(f"启动云端 Antigravity CLI ({agy_bin}) 执行任务…")
+        env = os.environ.copy()
+        env["ANTHROPIC_BASE_URL"] = cc["base_url"]
+        env["ANTHROPIC_AUTH_TOKEN"] = cc["api_key"]
+        env["ANTHROPIC_API_KEY"] = cc["api_key"]
+        env["ANTHROPIC_MODEL"] = cc["model"]
+        env["ANTHROPIC_SMALL_FAST_MODEL"] = cc["model"]
+        env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
+        env["DISABLE_TELEMETRY"] = "1"
+        env["DISABLE_AUTOUPDATER"] = "1"
+
+        log(f"启动云端 Claude Code ({cc['model']} @ {cc['base_url']})…")
         code, stdout, stderr = await _run_proc(
-            [agy_bin or "agy", "-p", instruction, "--dangerously-skip-permissions", "--output-format", "text"],
+            [
+                claude_bin or "claude",
+                "-p",
+                instruction,
+                "--dangerously-skip-permissions",
+                "--output-format",
+                "text",
+                "--model",
+                cc["model"],
+            ],
             cwd=workspace,
             timeout=600,
+            env=env,
         )
         if stdout.strip():
-            log("agy 输出：\n" + stdout.strip()[-3500:])
+            log("Claude Code 输出：\n" + stdout.strip()[-3500:])
         if stderr.strip():
-            log("agy stderr：\n" + stderr.strip()[-1500:])
+            log("stderr：\n" + stderr.strip()[-1500:])
 
         if code != 0:
             status_final = "failed"
             plan_md = (
-                f"## ❌ Antigravity (`agy`) 执行失败（退出码 {code}）\n\n"
-                "如果是首次在云端使用 `agy`，请先通过 SSH 登录服务器执行一次 `agy` 完成 Google 账号鉴权，之后即可 24 小时免交互运行。\n\n"
+                f"## ❌ Claude Code 执行失败（退出码 {code}）\n\n"
+                f"请检查国产大模型 Anthropic 接口地址（`{cc['base_url']}`）、API Key 与模型名（`{cc['model']}`）是否正确。\n\n"
                 f"```\n{(stderr or stdout)[-2000:]}\n```"
             )
         else:
@@ -453,10 +526,14 @@ async def _execute_agy_background(
                                         "Accept": "application/vnd.github+json",
                                     },
                                     json={
-                                        "title": f"[Kora × agy] {title}",
+                                        "title": f"[Kora × Claude Code] {title}",
                                         "head": branch_name,
                                         "base": default_branch,
-                                        "body": f"由 Kora 云端调度 Antigravity (`agy`) 自动完成。\n\n### 任务需求\n{instruction}\n\n### 变更文件\n```\n{changed_summary}\n```",
+                                        "body": (
+                                            f"由 Kora 云端调度 **Claude Code (`{cc['model']}`)** 自动完成。\n\n"
+                                            f"### 任务需求\n{instruction}\n\n"
+                                            f"### 变更文件\n```\n{changed_summary}\n```"
+                                        ),
                                     },
                                 )
                                 if pr_resp.status_code in (200, 201):
@@ -467,13 +544,13 @@ async def _execute_agy_background(
                     else:
                         log(f"推送分支失败：{p_err[-400:]}")
 
-            parts = [f"## ✅ Antigravity (`agy`) 执行完成"]
+            parts = [f"## ✅ Claude Code (`{cc['model']}`) 执行完成"]
             if pr_url:
                 parts.append(f"\n🔗 **GitHub Pull Request**：[{pr_url}]({pr_url})\n")
             if changed_summary:
                 parts.append(f"### 变更文件\n```\n{changed_summary}\n```")
             if stdout.strip():
-                parts.append(f"### Antigravity 执行摘要\n{stdout.strip()[-3000:]}")
+                parts.append(f"### 执行摘要\n{stdout.strip()[-3000:]}")
             plan_md = "\n\n".join(parts)
 
     except Exception as e:
@@ -490,17 +567,21 @@ async def _execute_agy_background(
             await db.commit()
 
 
-@router.post("/agy/run", response_model=CodingTaskOut, status_code=status.HTTP_201_CREATED)
-async def run_agy_task(
-    body: AgyRunIn,
+@router.post("/claude/run", response_model=CodingTaskOut, status_code=status.HTTP_201_CREATED)
+async def run_claude_task(
+    body: ClaudeRunIn,
     db: AsyncSession = Depends(get_db),
     _user=Depends(get_current_user),
 ):
-    agy_bin = _find_agy()
-    if not agy_bin:
+    claude_bin = _find_claude()
+    if not claude_bin:
+        raise HTTPException(status_code=503, detail="云端容器未检测到 Claude Code CLI (`claude`)")
+
+    cc = _claude_cfg()
+    if not (cc["base_url"] and cc["api_key"] and cc["model"]):
         raise HTTPException(
-            status_code=503,
-            detail="云端容器未检测到 agy CLI，请先安装或挂载 /usr/local/bin/agy。",
+            status_code=400,
+            detail="请先点击右上角「配置国产大模型」填入 Anthropic 兼容接口地址、API Key 和模型名。",
         )
 
     if body.repo_full_name.strip():
@@ -508,7 +589,7 @@ async def run_agy_task(
     elif body.workspace_path.strip():
         ws = _resolve_workspace(body.workspace_path.strip())
     else:
-        raise HTTPException(status_code=400, detail="请指定 GitHub 仓库名或本地工作区路径")
+        raise HTTPException(status_code=400, detail="请指定 GitHub 仓库名或目录路径")
 
     task = CodingTask(
         project_id=body.project_id,
@@ -516,7 +597,7 @@ async def run_agy_task(
         title=body.title.strip(),
         instruction=body.instruction.strip(),
         status="running",
-        plan_md="> ⚡ 云端 Antigravity (`agy`) 正在分析仓库并编写代码，请稍候（页面每 3 秒自动刷新进度）…",
+        plan_md=f"> ⚡ 云端 Claude Code（模型：`{cc['model']}`）正在分析代码并自动修改，页面每 3 秒自动刷新…",
         proposed_files_json="[]",
         command_log=f"[{datetime.now().strftime('%H:%M:%S')}] 任务已入队，目标目录：{ws}",
     )
@@ -525,7 +606,7 @@ async def run_agy_task(
     await db.refresh(task)
 
     asyncio.create_task(
-        _execute_agy_background(
+        _execute_claude_background(
             task.id,
             ws,
             body.repo_full_name.strip(),
