@@ -17,7 +17,7 @@ from app.db.session import SessionLocal
 from app.models.coding_task import CodingTask
 from app.models.project import Project
 from app.services import runtime_config
-from app.services.llm_helper import complete_text
+from app.services.llm_helper import build_chat_model, complete_text
 
 router = APIRouter(prefix="/coding", tags=["coding"])
 
@@ -72,20 +72,29 @@ def _github_token() -> str:
 
 
 def _claude_cfg() -> dict[str, str]:
+    """读取编码 Agent 模型配置：优先独立配置，留空则自动复用系统设置（完整支持 3 种协议）。"""
     cfg = _load_integrations()
+    protocol = (cfg.get("claude_protocol") or "").strip()
     base_url = (cfg.get("claude_base_url") or os.environ.get("ANTHROPIC_BASE_URL", "")).strip()
     api_key = (cfg.get("claude_api_key") or os.environ.get("ANTHROPIC_AUTH_TOKEN", "")).strip()
     model = (cfg.get("claude_model") or os.environ.get("ANTHROPIC_MODEL", "")).strip()
 
-    # 若未单独配置 Claude Code，但系统设置里已配置了 anthropic 协议模型，自动兜底复用
     if not api_key and runtime_config.chat_configured():
         rc = runtime_config.chat()
-        if rc.protocol == "anthropic":
-            base_url = base_url or rc.base_url
-            api_key = rc.api_key
-            model = model or rc.model
+        protocol = protocol or rc.protocol
+        base_url = base_url or rc.base_url
+        api_key = rc.api_key
+        model = model or rc.model
 
-    return {"base_url": base_url, "api_key": api_key, "model": model}
+    if protocol not in ("openai", "openai_responses", "anthropic"):
+        protocol = "anthropic" if "anthropic" in base_url.lower() else "openai"
+
+    return {
+        "protocol": protocol,
+        "base_url": base_url,
+        "api_key": api_key,
+        "model": model,
+    }
 
 
 class ProposedFile(BaseModel):
@@ -102,6 +111,7 @@ class CodingTaskIn(BaseModel):
 
 
 class ClaudeConfigIn(BaseModel):
+    protocol: str = Field(default="anthropic", pattern="^(openai|openai_responses|anthropic)$")
     base_url: str = Field(min_length=1, max_length=400)
     api_key: str = Field(default="", max_length=400)  # 留空保留旧密钥
     model: str = Field(min_length=1, max_length=120)
@@ -295,7 +305,8 @@ async def coding_capabilities(_user=Depends(get_current_user)):
         "claude_available": bool(claude_bin),
         "claude_path": claude_bin or "",
         "claude_version": claude_version,
-        "claude_configured": bool(cc["base_url"] and cc["api_key"] and cc["model"]),
+        "claude_configured": bool(cc["api_key"] and cc["model"]),
+        "claude_protocol": cc["protocol"],
         "claude_base_url": cc["base_url"],
         "claude_model": cc["model"],
         "git_available": bool(git_bin),
@@ -312,14 +323,18 @@ async def save_claude_config(
 ):
     cfg = _load_integrations()
     api_key = body.api_key.strip() or cfg.get("claude_api_key", "")
+    if not api_key and runtime_config.chat_configured():
+        api_key = runtime_config.chat().api_key
     if not api_key:
-        raise HTTPException(status_code=400, detail="请填写国产大模型的 API Key")
+        raise HTTPException(status_code=400, detail="请填写大模型的 API Key")
+    cfg["claude_protocol"] = body.protocol
     cfg["claude_base_url"] = body.base_url.strip().rstrip("/")
     cfg["claude_api_key"] = api_key
     cfg["claude_model"] = body.model.strip()
     _save_integrations(cfg)
     return {
         "claude_configured": True,
+        "claude_protocol": cfg["claude_protocol"],
         "claude_base_url": cfg["claude_base_url"],
         "claude_model": cfg["claude_model"],
     }
@@ -425,6 +440,98 @@ async def clone_github_repo(
 
 # ==================== 云端 Claude Code (国产大模型直连) 调度引擎 ====================
 
+async def _run_openai_coding_agent(
+    workspace: Path,
+    instruction: str,
+    cc: dict[str, str],
+    log,
+) -> tuple[int, str, str]:
+    """当协议为 OpenAI Chat Completions 或 OpenAI Responses 时，使用多步工具 Agent 自主读写代码。"""
+    from deepagents import create_deep_agent
+    from langchain_core.messages import HumanMessage
+    from langchain_core.tools import tool
+
+    root = workspace.resolve()
+
+    def _safe_target(rel_path: str) -> Path:
+        clean = rel_path.lstrip("/\\")
+        if not clean or ".." in Path(clean).parts:
+            raise ValueError(f"非法路径：{rel_path}")
+        target = (root / clean).resolve()
+        if root not in target.parents and target != root:
+            raise ValueError(f"越界路径：{rel_path}")
+        return target
+
+    @tool
+    def list_files(subdir: str = "") -> str:
+        """列出项目目录文件列表（自动跳过 .git / node_modules / .venv）。"""
+        base = _safe_target(subdir) if subdir.strip() else root
+        return "\n".join(_scan_tree(base, max_entries=100)) or "（空目录）"
+
+    @tool
+    def read_file(path: str) -> str:
+        """读取项目内指定相对路径的文本文件内容。"""
+        p = _safe_target(path)
+        if not p.is_file():
+            return f"文件不存在：{path}"
+        return p.read_text(encoding="utf-8", errors="replace")[:12000]
+
+    @tool
+    def write_file(path: str, content: str) -> str:
+        """创建或覆写项目内指定相对路径的文件。"""
+        p = _safe_target(path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(content, encoding="utf-8")
+        log(f"写入文件：{path} ({len(content)} 字符)")
+        return f"已写入 {path}"
+
+    @tool
+    async def run_check(command: str) -> str:
+        """在项目根目录执行安全校验命令（git status / git diff / python / node）。"""
+        allowed = ("git status", "git diff", "python", "pytest", "node ", "npm run ")
+        if not any(command.strip().startswith(a) for a in allowed):
+            return f"拒绝执行非白名单命令：{command}"
+        proc = await asyncio.create_subprocess_shell(
+            command,
+            cwd=str(root),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        out, err = await asyncio.wait_for(proc.communicate(), timeout=60)
+        return f"[exit {proc.returncode}]\n{out.decode('utf-8', errors='replace')[-2000:]}\n{err.decode('utf-8', errors='replace')[-1000:]}"
+
+    llm = build_chat_model(
+        cc["protocol"],
+        cc["base_url"],
+        cc["api_key"],
+        cc["model"],
+        temperature=0.2,
+        streaming=False,
+    )
+    agent = create_deep_agent(
+        model=llm,
+        tools=[list_files, read_file, write_file, run_check],
+        system_prompt=(
+            "你是 Kora 云端自主编码 Agent。请先用 list_files 和 read_file 了解项目结构，再用 write_file 精确修改或新建文件，"
+            "最后简洁总结你修改了哪些文件及原因。务必使用中文回复。"
+        ),
+    )
+    log(f"启动云端多步工具 Agent（协议：{cc['protocol']}，模型：{cc['model']}）…")
+    res = await agent.ainvoke({"messages": [HumanMessage(content=instruction)]})
+    msgs = res.get("messages") or []
+    final_text = ""
+    if msgs:
+        last = msgs[-1]
+        content = getattr(last, "content", "")
+        if isinstance(content, str):
+            final_text = content
+        elif isinstance(content, list):
+            final_text = "\n".join(
+                str(x.get("text") or "") for x in content if isinstance(x, dict) and x.get("text")
+            )
+    return 0, final_text or "已完成代码修改。", ""
+
+
 async def _execute_claude_background(
     task_id: int,
     workspace: Path,
@@ -443,6 +550,7 @@ async def _execute_claude_background(
 
     status_final = "done"
     plan_md = ""
+    engine_label = f"Claude Code ({cc['model']})" if cc["protocol"] == "anthropic" else f"Kora Agent ({cc['model']} · {cc['protocol']})"
 
     try:
         branch_name = f"kora/task-{task_id}"
@@ -457,42 +565,46 @@ async def _execute_claude_background(
             await _run_proc([git_bin, "checkout", "-B", branch_name], cwd=workspace)
             log(f"已切换至开发分支 {branch_name}（基线：{default_branch}）")
 
-        env = os.environ.copy()
-        env["ANTHROPIC_BASE_URL"] = cc["base_url"]
-        env["ANTHROPIC_AUTH_TOKEN"] = cc["api_key"]
-        env["ANTHROPIC_API_KEY"] = cc["api_key"]
-        env["ANTHROPIC_MODEL"] = cc["model"]
-        env["ANTHROPIC_SMALL_FAST_MODEL"] = cc["model"]
-        env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
-        env["DISABLE_TELEMETRY"] = "1"
-        env["DISABLE_AUTOUPDATER"] = "1"
+        if cc["protocol"] == "anthropic" and claude_bin:
+            env = os.environ.copy()
+            env["ANTHROPIC_BASE_URL"] = cc["base_url"]
+            env["ANTHROPIC_AUTH_TOKEN"] = cc["api_key"]
+            env["ANTHROPIC_API_KEY"] = cc["api_key"]
+            env["ANTHROPIC_MODEL"] = cc["model"]
+            env["ANTHROPIC_SMALL_FAST_MODEL"] = cc["model"]
+            env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
+            env["DISABLE_TELEMETRY"] = "1"
+            env["DISABLE_AUTOUPDATER"] = "1"
 
-        log(f"启动云端 Claude Code ({cc['model']} @ {cc['base_url']})…")
-        code, stdout, stderr = await _run_proc(
-            [
-                claude_bin or "claude",
-                "-p",
-                instruction,
-                "--dangerously-skip-permissions",
-                "--output-format",
-                "text",
-                "--model",
-                cc["model"],
-            ],
-            cwd=workspace,
-            timeout=600,
-            env=env,
-        )
+            log(f"启动云端 Claude Code ({cc['model']} @ {cc['base_url']})…")
+            code, stdout, stderr = await _run_proc(
+                [
+                    claude_bin,
+                    "-p",
+                    instruction,
+                    "--dangerously-skip-permissions",
+                    "--output-format",
+                    "text",
+                    "--model",
+                    cc["model"],
+                ],
+                cwd=workspace,
+                timeout=600,
+                env=env,
+            )
+        else:
+            code, stdout, stderr = await _run_openai_coding_agent(workspace, instruction, cc, log)
+
         if stdout.strip():
-            log("Claude Code 输出：\n" + stdout.strip()[-3500:])
+            log("执行输出：\n" + stdout.strip()[-3500:])
         if stderr.strip():
             log("stderr：\n" + stderr.strip()[-1500:])
 
         if code != 0:
             status_final = "failed"
             plan_md = (
-                f"## ❌ Claude Code 执行失败（退出码 {code}）\n\n"
-                f"请检查国产大模型 Anthropic 接口地址（`{cc['base_url']}`）、API Key 与模型名（`{cc['model']}`）是否正确。\n\n"
+                f"## ❌ {engine_label} 执行失败（退出码 {code}）\n\n"
+                f"请检查接口协议（`{cc['protocol']}`）、地址（`{cc['base_url']}`）、API Key 与模型名（`{cc['model']}`）是否正确。\n\n"
                 f"```\n{(stderr or stdout)[-2000:]}\n```"
             )
         else:
@@ -526,11 +638,11 @@ async def _execute_claude_background(
                                         "Accept": "application/vnd.github+json",
                                     },
                                     json={
-                                        "title": f"[Kora × Claude Code] {title}",
+                                        "title": f"[Kora] {title}",
                                         "head": branch_name,
                                         "base": default_branch,
                                         "body": (
-                                            f"由 Kora 云端调度 **Claude Code (`{cc['model']}`)** 自动完成。\n\n"
+                                            f"由 Kora 云端调度 **{engine_label}** 自动完成。\n\n"
                                             f"### 任务需求\n{instruction}\n\n"
                                             f"### 变更文件\n```\n{changed_summary}\n```"
                                         ),
@@ -544,7 +656,7 @@ async def _execute_claude_background(
                     else:
                         log(f"推送分支失败：{p_err[-400:]}")
 
-            parts = [f"## ✅ Claude Code (`{cc['model']}`) 执行完成"]
+            parts = [f"## ✅ {engine_label} 执行完成"]
             if pr_url:
                 parts.append(f"\n🔗 **GitHub Pull Request**：[{pr_url}]({pr_url})\n")
             if changed_summary:
@@ -573,16 +685,14 @@ async def run_claude_task(
     db: AsyncSession = Depends(get_db),
     _user=Depends(get_current_user),
 ):
-    claude_bin = _find_claude()
-    if not claude_bin:
-        raise HTTPException(status_code=503, detail="云端容器未检测到 Claude Code CLI (`claude`)")
-
     cc = _claude_cfg()
-    if not (cc["base_url"] and cc["api_key"] and cc["model"]):
+    if not (cc["api_key"] and cc["model"]):
         raise HTTPException(
             status_code=400,
-            detail="请先点击右上角「配置国产大模型」填入 Anthropic 兼容接口地址、API Key 和模型名。",
+            detail="请先配置大模型接口协议、API Key 和模型名（或在「系统与 Bot」设置页配置）。",
         )
+    if cc["protocol"] == "anthropic" and not _find_claude():
+        raise HTTPException(status_code=503, detail="云端容器未检测到 Claude Code CLI (`claude`)")
 
     if body.repo_full_name.strip():
         ws = await _clone_or_pull_repo(body.repo_full_name.strip())

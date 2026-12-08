@@ -28,6 +28,7 @@ interface CodingCaps {
   claude_path: string;
   claude_version: string;
   claude_configured: boolean;
+  claude_protocol: "openai" | "openai_responses" | "anthropic";
   claude_base_url: string;
   claude_model: string;
   git_available: boolean;
@@ -115,8 +116,9 @@ export function CodingAgentPage() {
   const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null);
   const [error, setError] = useState("");
 
-  // 国产大模型配置抽屉
+  // 国产大模型配置抽屉（支持全部 3 种协议）
   const [showClaudeCfg, setShowClaudeCfg] = useState(false);
+  const [ccProtocol, setCcProtocol] = useState<"openai" | "openai_responses" | "anthropic">("anthropic");
   const [ccBaseUrl, setCcBaseUrl] = useState("https://open.bigmodel.cn/api/anthropic");
   const [ccApiKey, setCcApiKey] = useState("");
   const [ccModel, setCcModel] = useState("glm-4.7");
@@ -136,9 +138,10 @@ export function CodingAgentPage() {
   });
 
   useEffect(() => {
+    if (caps?.claude_protocol) setCcProtocol(caps.claude_protocol);
     if (caps?.claude_base_url) setCcBaseUrl(caps.claude_base_url);
     if (caps?.claude_model) setCcModel(caps.claude_model);
-  }, [caps?.claude_base_url, caps?.claude_model]);
+  }, [caps?.claude_protocol, caps?.claude_base_url, caps?.claude_model]);
 
   const { data: workspaces = [] } = useQuery({
     queryKey: ["coding-workspaces"],
@@ -171,6 +174,7 @@ export function CodingAgentPage() {
   const saveClaudeCfg = useMutation({
     mutationFn: () =>
       api.post("/coding/claude/config", {
+        protocol: ccProtocol,
         base_url: ccBaseUrl.trim(),
         api_key: ccApiKey.trim(),
         model: ccModel.trim(),
@@ -343,7 +347,9 @@ export function CodingAgentPage() {
             )}
           >
             <SlidersHorizontal size={13} />
-            {caps?.claude_configured ? `模型：${caps.claude_model}` : "配置国产大模型"}
+            {caps?.claude_configured
+              ? `${caps.claude_model} (${caps.claude_protocol === "anthropic" ? "Anthropic" : caps.claude_protocol === "openai_responses" ? "Responses" : "OpenAI"})`
+              : "配置大模型协议"}
           </button>
 
           <button
@@ -398,6 +404,7 @@ export function CodingAgentPage() {
                 key={p.label}
                 type="button"
                 onClick={() => {
+                  setCcProtocol("anthropic");
                   setCcBaseUrl(p.baseUrl);
                   setCcModel(p.model);
                 }}
@@ -408,18 +415,29 @@ export function CodingAgentPage() {
             ))}
           </div>
 
-          <div className="grid gap-2.5 sm:grid-cols-3">
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            <select
+              value={ccProtocol}
+              onChange={(e) =>
+                setCcProtocol(e.target.value as "openai" | "openai_responses" | "anthropic")
+              }
+              className="rounded-xl border border-input bg-background px-3 py-2 text-xs outline-none focus:border-primary"
+            >
+              <option value="anthropic">Anthropic 协议 (Messages · 原生 Claude Code)</option>
+              <option value="openai">OpenAI 协议 (Chat Completions)</option>
+              <option value="openai_responses">OpenAI 协议 (Responses)</option>
+            </select>
             <input
               value={ccBaseUrl}
               onChange={(e) => setCcBaseUrl(e.target.value)}
-              placeholder="Anthropic 兼容 Base URL"
+              placeholder="接口 Base URL"
               required
               className="rounded-xl border border-input bg-background px-3 py-2 font-mono text-xs outline-none focus:border-primary"
             />
             <input
               value={ccModel}
               onChange={(e) => setCcModel(e.target.value)}
-              placeholder="模型名（如 glm-4.7 / deepseek-chat）"
+              placeholder="模型名（如 glm-5.4 / deepseek-chat）"
               required
               className="rounded-xl border border-input bg-background px-3 py-2 font-mono text-xs outline-none focus:border-primary"
             />

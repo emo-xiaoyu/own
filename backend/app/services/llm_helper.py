@@ -1,13 +1,56 @@
-"""统一的非流式文本补全助手：优先使用设置页保存的 runtime_config。"""
+"""统一的非流式文本补全助手：完整支持 OpenAI Chat Completions / OpenAI Responses / Anthropic Messages。"""
 
 import logging
 
-import httpx
-from openai import AsyncOpenAI
+from langchain_anthropic import ChatAnthropic
+from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_openai import ChatOpenAI
 
 from app.services import runtime_config
 
 logger = logging.getLogger("uvicorn.error")
+
+
+def build_chat_model(
+    protocol: str,
+    base_url: str,
+    api_key: str,
+    model: str,
+    *,
+    temperature: float = 0.3,
+    streaming: bool = False,
+):
+    """按协议构建 LangChain 模型（支持 openai / openai_responses / anthropic）。"""
+    if protocol == "anthropic":
+        return ChatAnthropic(
+            model=model,
+            api_key=api_key,
+            base_url=base_url or None,
+            temperature=temperature,
+            streaming=streaming,
+        )
+    return ChatOpenAI(
+        model=model,
+        api_key=api_key,
+        base_url=base_url or None,
+        temperature=temperature,
+        streaming=streaming,
+        use_responses_api=(protocol == "openai_responses"),
+    )
+
+
+def _extract_text(content) -> str:
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict) and item.get("type") in ("text", "output_text"):
+                parts.append(str(item.get("text") or ""))
+        return "\n".join(p for p in parts if p).strip()
+    return str(content or "").strip()
 
 
 async def complete_text(system_prompt: str, user_prompt: str, *, temperature: float = 0.4) -> str | None:
@@ -17,49 +60,19 @@ async def complete_text(system_prompt: str, user_prompt: str, *, temperature: fl
 
     cfg = runtime_config.chat()
     try:
-        if cfg.protocol == "anthropic":
-            base = (cfg.base_url or "https://api.anthropic.com").rstrip("/")
-            url = f"{base}/v1/messages" if not base.endswith("/v1") else f"{base}/messages"
-            async with httpx.AsyncClient(timeout=90.0) as client:
-                resp = await client.post(
-                    url,
-                    headers={
-                        "x-api-key": cfg.api_key,
-                        "anthropic-version": "2023-06-01",
-                        "content-type": "application/json",
-                    },
-                    json={
-                        "model": cfg.model,
-                        "max_tokens": 2400,
-                        "temperature": temperature,
-                        "system": system_prompt,
-                        "messages": [{"role": "user", "content": user_prompt}],
-                    },
-                )
-                resp.raise_for_status()
-                data = resp.json()
-                parts = [
-                    b.get("text", "")
-                    for b in data.get("content", [])
-                    if isinstance(b, dict) and b.get("type") == "text"
-                ]
-                return "\n".join(parts).strip() or None
-
-        kwargs: dict = {"api_key": cfg.api_key}
-        if cfg.base_url:
-            kwargs["base_url"] = cfg.base_url
-        client = AsyncOpenAI(**kwargs)
-        resp = await client.chat.completions.create(
-            model=cfg.model,
+        llm = build_chat_model(
+            cfg.protocol,
+            cfg.base_url,
+            cfg.api_key,
+            cfg.model,
             temperature=temperature,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
+            streaming=False,
         )
-        if resp.choices and resp.choices[0].message.content:
-            return resp.choices[0].message.content.strip()
-        return None
+        resp = await llm.ainvoke(
+            [SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)]
+        )
+        text = _extract_text(resp.content)
+        return text or None
     except Exception as e:
-        logger.warning("[llm_helper] 调用模型失败，将使用结构化兜底：%s", e)
+        logger.warning("[llm_helper] 调用模型失败（protocol=%s），将使用结构化兜底：%s", cfg.protocol, e)
         return None
