@@ -5,6 +5,7 @@ import { Loader2, Plus, Send, Square, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { MarkdownView } from "@/components/MarkdownView";
+import { TOOL_LABELS, WORKBENCH_QUICK_PROMPTS } from "@/lib/agentTools";
 import {
   api,
   errMessage,
@@ -14,18 +15,6 @@ import {
   type ChatSession,
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
-
-/** 工具状态行的中文标签 */
-const TOOL_LABELS: Record<string, string> = {
-  search_knowledge: "正在检索知识库…",
-  web_search: "正在联网搜索…",
-  fetch_url: "正在阅读网页…",
-  get_current_time: "正在查看时间…",
-  create_todo: "正在创建待办…",
-  create_note: "正在保存笔记…",
-  remember: "正在写入长期记忆…",
-  recall_memories: "正在回忆…",
-};
 
 export function ChatPage() {
   const queryClient = useQueryClient();
@@ -214,6 +203,28 @@ export function ChatPage() {
               <p className="pt-16 text-center text-sm text-muted-foreground">
                 点击「新对话」开始聊天
               </p>
+            )}
+            {!messages.length && activeId && (
+              <div className="mx-auto max-w-xl pt-12 text-center">
+                <p className="text-sm font-medium text-foreground">
+                  Kora AI 全站中枢已就绪
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  可直接查询或操作待办、笔记、项目看板、学习空间、复盘与云端编程任务
+                </p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  {WORKBENCH_QUICK_PROMPTS.map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() => setInput(item.text)}
+                      className="rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
             {messages.map((message) => (
               <div

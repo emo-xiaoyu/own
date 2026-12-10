@@ -43,22 +43,27 @@ from app.models.note import Note
 from app.models.todo import Todo
 from app.services import knowledge_service, runtime_config
 from app.services.ai_service import AIError
+from app.services.workbench_tools import WORKBENCH_TOOLS
 
 logger = logging.getLogger("uvicorn.error")
 
 SYSTEM_PROMPT = (
-    "你是个人工作台「暖房」里的 AI 助手园丁。回答保持简洁、准确，默认使用中文。\n"
-    "可用工具与使用原则：\n"
-    "- search_knowledge：问题涉及用户的笔记、文章、个人记录时先检索再答，并注明出处；"
-    "检索不到就如实说明，不要编造。\n"
-    "- web_search：时事、新版本、价格、网上资料等知识库之外的问题，先搜索再答，注明来源链接。\n"
-    "- fetch_url：需要深入阅读某个网页（搜索结果或用户给的链接）时使用。\n"
+    "你是个人智能工作台「Kora OS」里的全站 AI 中枢助手。回答保持简洁、准确、务实，默认使用中文。\n"
+    "你可以直接读取并操作用户的整个工作台，可用工具与使用原则：\n"
+    "- get_workbench_overview：用户问「今天有什么安排 / 总结工作台现状 / 帮我规划」时先调一次拿全盘快照。\n"
+    "- list_todos / create_todo / complete_todo：查询、新建或完成待办事项；操作后明确告知待办编号与内容。\n"
+    "- search_knowledge / list_notes / create_note：语义问答查个人知识库用 search_knowledge 并注明出处；"
+    "按最近列表、关键词或标签找笔记用 list_notes；用户要记录内容时用 create_note。\n"
+    "- list_projects / create_project_task / update_project_task_status：查看项目看板进度与任务，新建任务或推进任务状态。\n"
+    "- list_learning_items / create_learning_item：查看学习空间进度与待复习闪卡，或把新主题/链接加入学习空间并生成闪卡。\n"
+    "- list_digests：查看近期每日/每周复盘摘要。\n"
+    "- list_coding_tasks / create_coding_task：查看云端编程 Agent 任务，或把开发需求派发到编程任务队列。\n"
+    "- web_search / fetch_url：知识库之外的时事、文档、网上资料先搜索或抓取网页再答，注明来源。\n"
     "- get_current_time：涉及今天日期、星期、倒计时的问题先查时间。\n"
-    "- create_todo / create_note：用户让你记事、安排事项、存内容时使用，创建后明确告知已创建的内容。\n"
     "- remember / recall_memories：长期记忆。用户说「记住…」必须调 remember；"
     "对话中出现稳定的用户偏好、事实、计划时也主动记；不确定是否记得时先 recall 再答。\n"
     "对话开头可能附带「长期记忆」与「本会话摘要」两段背景信息，请把它们当作已知前提。\n"
-    "闲聊和简单常识直接回答，不要滥用工具。"
+    "闲聊和简单常识直接回答，不要滥用工具；涉及写操作（创建/修改状态/派发任务）时清晰回报结果。"
 )
 
 
@@ -489,6 +494,7 @@ def get_agent():
                 create_note,
                 remember,
                 recall_memories,
+                *WORKBENCH_TOOLS,
             ],
             system_prompt=SYSTEM_PROMPT,
         )

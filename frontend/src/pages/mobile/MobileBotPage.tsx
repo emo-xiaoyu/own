@@ -24,6 +24,7 @@ import {
 
 import { KoraLogo } from "@/components/BrandLogo";
 import { MarkdownView } from "@/components/MarkdownView";
+import { TOOL_LABELS, WORKBENCH_QUICK_PROMPTS } from "@/lib/agentTools";
 import {
   api,
   errMessage,
@@ -41,24 +42,7 @@ import { cn } from "@/lib/utils";
 
 type MobileTab = "chat" | "capture" | "status" | "playground";
 
-const TOOL_LABELS: Record<string, string> = {
-  search_knowledge: "正在检索知识库…",
-  web_search: "正在联网搜索…",
-  fetch_url: "正在阅读网页…",
-  get_current_time: "正在查看时间…",
-  create_todo: "正在创建待办…",
-  create_note: "正在保存笔记…",
-  remember: "正在写入长期记忆…",
-  recall_memories: "正在回忆…",
-};
-
-const QUICK_PROMPTS = [
-  { label: "📝 记灵感", text: "帮我记一条笔记：" },
-  { label: "📊 总结今日", text: "帮我总结一下最近的笔记和未完成待办，给出今天的行动建议。" },
-  { label: "📋 查待办", text: "列出我目前未完成的待办，并按优先级排序。" },
-  { label: "📚 学新知识", text: "我想系统学习一个新主题，请帮我拆解学习路线和核心概念：" },
-  { label: "💻 派发开发", text: "帮我规划一个开发任务的技术方案和拆解步骤：" },
-];
+const QUICK_PROMPTS = WORKBENCH_QUICK_PROMPTS;
 
 /** 移动端内联登录页（免跳转桌面端） */
 function MobileLoginGate() {
