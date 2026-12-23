@@ -6,19 +6,23 @@ import {
   ExternalLink,
   GraduationCap,
   Loader2,
+  NotebookPen,
   RotateCcw,
   Sparkles,
   Trash2,
 } from "lucide-react";
 
 import { MarkdownView } from "@/components/MarkdownView";
-import { api } from "@/lib/api";
+import { api, errMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 interface Flashcard {
   q: string;
   a: string;
   mastered: boolean;
+  interval_days?: number;
+  next_review_at?: string;
+  reviews?: number;
 }
 
 interface LearningItem {
@@ -40,6 +44,7 @@ export function LearningPage() {
   const [topicInput, setTopicInput] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [flippedIdx, setFlippedIdx] = useState<Record<number, boolean>>({});
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
   const { data: items = [] } = useQuery({
     queryKey: ["learning-items"],
@@ -56,6 +61,7 @@ export function LearningPage() {
 
   useEffect(() => {
     setFlippedIdx({});
+    setNotice(null);
   }, [selectedId]);
 
   const analyze = useMutation({
@@ -74,6 +80,33 @@ export function LearningPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["learning-items"] });
     },
+  });
+
+  const reviewCard = useMutation({
+    mutationFn: ({
+      id,
+      card_index,
+      rating,
+    }: {
+      id: number;
+      card_index: number;
+      rating: "again" | "good" | "easy";
+    }) => api.post<LearningItem>(`/learning/${id}/review-card`, { card_index, rating }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["learning-items"] });
+      qc.invalidateQueries({ queryKey: ["workbench-overview"] });
+    },
+  });
+
+  const saveToNote = useMutation({
+    mutationFn: (id: number) =>
+      api.post<{ note_id: number; title: string; message: string }>(`/learning/${id}/to-note`),
+    onSuccess: (resp) => {
+      setNotice({ ok: true, text: resp.data.message });
+      qc.invalidateQueries({ queryKey: ["notes"] });
+      qc.invalidateQueries({ queryKey: ["workbench-overview"] });
+    },
+    onError: (e) => setNotice({ ok: false, text: errMessage(e) }),
   });
 
   const deleteItem = useMutation({
@@ -222,14 +255,38 @@ export function LearningPage() {
                       </a>
                     )}
                   </div>
-                  <button
-                    onClick={() => deleteItem.mutate(current.id)}
-                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                  >
-                    <Trash2 size={14} />
-                    删除
-                  </button>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => saveToNote.mutate(current.id)}
+                        disabled={saveToNote.isPending}
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-500/20 disabled:opacity-50 dark:text-emerald-300"
+                      >
+                        <NotebookPen size={13} />
+                        {saveToNote.isPending ? "沉淀中…" : "沉淀为 RAG 笔记"}
+                      </button>
+                      <button
+                        onClick={() => deleteItem.mutate(current.id)}
+                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                      >
+                        <Trash2 size={14} />
+                        删除
+                      </button>
+                    </div>
                 </div>
+
+                {notice && (
+                  <p
+                    className={cn(
+                      "mt-3 rounded-lg px-3 py-2 text-xs",
+                      notice.ok
+                        ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                        : "bg-destructive/10 text-destructive",
+                    )}
+                  >
+                    {notice.text}
+                  </p>
+                )}
 
                 <div className="prose prose-sm dark:prose-invert mt-5 max-w-none">
                   <MarkdownView content={current.summary_md} />
@@ -240,7 +297,7 @@ export function LearningPage() {
               <div className="rounded-2xl border border-border bg-card p-6">
                 <div className="mb-4 flex items-center justify-between">
                   <div>
-                    <h3 className="text-sm font-bold">自测记忆闪卡（点击卡片翻转答案）</h3>
+                    <h3 className="text-sm font-bold">自测记忆闪卡（点击翻转 · 支持间隔重复排期）</h3>
                     <p className="text-[11px] text-muted-foreground">
                       已掌握 {current.flashcards.filter((c) => c.mastered).length} /{" "}
                       {current.flashcards.length} 张 · 当前掌握度 {current.mastery}%
@@ -274,7 +331,10 @@ export function LearningPage() {
                         )}
                       >
                         <div className="flex items-center justify-between text-[10px] font-semibold uppercase text-muted-foreground">
-                          <span>{flipped ? "答案解析" : `问题 #${idx + 1}`}</span>
+                          <span>
+                            {flipped ? "答案解析" : `问题 #${idx + 1}`}
+                            {card.next_review_at ? ` · 下次 ${card.next_review_at}` : ""}
+                          </span>
                           <button
                             type="button"
                             onClick={(e) => {
@@ -295,6 +355,41 @@ export function LearningPage() {
                         <p className="mt-2.5 text-sm leading-relaxed text-foreground">
                           {flipped ? card.a : card.q}
                         </p>
+                        {flipped && (
+                          <div
+                            className="mt-3 flex items-center gap-1.5 border-t border-border/60 pt-2.5"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <span className="text-[10px] text-muted-foreground">复习评分：</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                reviewCard.mutate({ id: current.id, card_index: idx, rating: "again" })
+                              }
+                              className="rounded-md bg-rose-500/10 px-2 py-0.5 text-[10px] font-medium text-rose-600 hover:bg-rose-500/20 dark:text-rose-300"
+                            >
+                              重来
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                reviewCard.mutate({ id: current.id, card_index: idx, rating: "good" })
+                              }
+                              className="rounded-md bg-indigo-500/10 px-2 py-0.5 text-[10px] font-medium text-indigo-600 hover:bg-indigo-500/20 dark:text-indigo-300"
+                            >
+                              记住了
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                reviewCard.mutate({ id: current.id, card_index: idx, rating: "easy" })
+                              }
+                              className="rounded-md bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                            >
+                              很熟练
+                            </button>
+                          </div>
+                        )}
                       </div>
                     );
                   })}

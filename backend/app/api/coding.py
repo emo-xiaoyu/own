@@ -774,14 +774,30 @@ async def _execute_session_turn(
     )
     _save_session_state(task_id, state)
 
+    task_title = state.get("title") or f"任务 #{task_id}"
+    pr_url = state.get("pr_url") or ""
     async with SessionLocal() as db:
         row = await db.get(CodingTask, task_id)
         if row:
+            task_title = row.title or task_title
             row.status = status_final
             row.plan_md = assistant_reply
             prev_log = row.command_log + "\n" if row.command_log else ""
             row.command_log = (prev_log + "\n".join(logs))[-8000:]
             await db.commit()
+
+    from app.services import notification_service
+
+    status_cn = "已完成" if status_final == "done" else "执行失败"
+    summary_body = f"任务：{task_title}\n状态：{status_cn}"
+    if pr_url:
+        summary_body += f"\nPR 链接：{pr_url}"
+    if assistant_reply:
+        summary_body += f"\n\n摘要：\n{assistant_reply[:400]}"
+    await notification_service.notify_coding_event(
+        title=f"Kora 编码 Agent {status_cn}：{task_title}",
+        body=summary_body,
+    )
 
 
 @router.post("/claude/run", response_model=CodingTaskOut, status_code=status.HTTP_201_CREATED)

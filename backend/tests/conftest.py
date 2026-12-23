@@ -16,13 +16,15 @@ from app.db.base import Base
 from app.db.session import get_db
 from app.main import app
 from app.models.user import User
+from app.api.auth import reset_login_rate_limit
 from app.services import runtime_config
 
 
 @pytest.fixture(autouse=True)
 def reset_runtime_config():
-    """每个测试前把运行时 AI 配置还原为 .env 兜底，避免设置页测试相互污染。"""
+    """每个测试前还原运行时 AI 配置与登录限流状态，避免测试相互污染。"""
     runtime_config.reset_to_env()
+    reset_login_rate_limit()
     yield
 
 

@@ -22,6 +22,7 @@ import {
   type Profile,
   type ProfileLink,
 } from "@/lib/api";
+import { CloudAutomationSection } from "@/components/settings/CloudAutomationSection";
 import { useAuth } from "@/lib/auth";
 
 const PROTOCOL_OPTIONS: { value: AIProtocol; label: string; urlHint: string }[] = [
@@ -165,8 +166,11 @@ export function SettingsPage() {
     }));
 
   return (
-    <div className="max-w-2xl space-y-6">
-      <h1 className="font-display text-2xl font-bold tracking-wide">工具房 · 设置</h1>
+    <div className="max-w-3xl space-y-6">
+      <div>
+        <p className="text-xs font-semibold tracking-[0.28em] text-primary">SYSTEM & AUTOMATION</p>
+        <h1 className="font-display mt-1 text-2xl font-bold tracking-wide">系统、自动化与 Bot 设置</h1>
+      </div>
 
       <Card>
         <CardHeader>
@@ -429,6 +433,8 @@ export function SettingsPage() {
           <p className="text-xs text-muted-foreground">当前登录：{username ?? "—"}</p>
         </CardContent>
       </Card>
+
+      <CloudAutomationSection />
     </div>
   );
 }

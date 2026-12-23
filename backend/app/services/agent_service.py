@@ -1,20 +1,30 @@
-"""AI 智能体服务：deepagents 封装，带通用工具箱，流式输出。
+"""AI 智能体服务：deepagents 封装，带 Kora 全域工作台工具箱，流式输出。
 
 deepagents 跑在 LangGraph 上（图节点 model/tools，见 create_deep_agent），
 这里把它的流事件映射为聊天 SSE 的载荷：{delta} 文本增量、{tool} 工具起止。
 
 工具箱：
-  - search_knowledge  检索个人知识库（RAG）
-  - web_search        联网搜索（智谱搜索，复用聊天密钥）
-  - fetch_url         抓取网页正文（含内网防护）
-  - get_current_time  当前北京时间
-  - create_todo       创建待办
-  - create_note       保存笔记（自动同步知识库索引）
+  - search_knowledge          检索个人知识库（RAG）
+  - web_search                联网搜索（百度千帆 / 智谱搜索）
+  - fetch_url                 抓取网页正文（含内网防护）
+  - get_current_time          当前北京时间
+  - list_todos                查询待办列表
+  - create_todo               创建待办
+  - complete_todo             完成/取消完成待办
+  - create_note               保存笔记（自动同步知识库索引）
+  - list_projects             查看项目及看板进度
+  - create_project_task       向项目看板添加任务
+  - update_project_task_status 更新项目任务状态
+  - dispatch_coding_task      派发编码 Agent 任务
+  - create_learning_item      添加到学习空间
+  - generate_digest           生成每日/每周复盘总结
+  - remember / recall_memories / delete_memory 长期记忆读写删
 """
 
 import asyncio
 import html as html_lib
 import ipaddress
+import json
 import logging
 import re
 import socket
@@ -33,30 +43,37 @@ from langchain_core.messages import (
 )
 from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.config import settings
 from app.db.session import SessionLocal
 from app.models.chat import ChatMessage, ChatSession
+from app.models.coding_task import CodingTask
+from app.models.learning import LearningItem
 from app.models.memory import AgentMemory
 from app.models.note import Note
+from app.models.project import Project, ProjectTask
 from app.models.todo import Todo
-from app.services import knowledge_service, runtime_config
+from app.services import digest_service, knowledge_service, runtime_config
 from app.services.ai_service import AIError
 
 logger = logging.getLogger("uvicorn.error")
 
 SYSTEM_PROMPT = (
-    "你是个人工作台「暖房」里的 AI 助手园丁。回答保持简洁、准确，默认使用中文。\n"
-    "可用工具与使用原则：\n"
+    "你是云端个人工作台「Kora」的智能中枢助手。回答保持简洁、准确、行动导向，默认使用中文。\n"
+    "你可以直接调度工作台内的所有核心模块，工具使用原则如下：\n"
     "- search_knowledge：问题涉及用户的笔记、文章、个人记录时先检索再答，并注明出处；"
     "检索不到就如实说明，不要编造。\n"
-    "- web_search：时事、新版本、价格、网上资料等知识库之外的问题，先搜索再答，注明来源链接。\n"
-    "- fetch_url：需要深入阅读某个网页（搜索结果或用户给的链接）时使用。\n"
+    "- web_search / fetch_url：时事、新技术或网页正文阅读时使用，注明来源链接。\n"
     "- get_current_time：涉及今天日期、星期、倒计时的问题先查时间。\n"
-    "- create_todo / create_note：用户让你记事、安排事项、存内容时使用，创建后明确告知已创建的内容。\n"
-    "- remember / recall_memories：长期记忆。用户说「记住…」必须调 remember；"
-    "对话中出现稳定的用户偏好、事实、计划时也主动记；不确定是否记得时先 recall 再答。\n"
+    "- list_todos / create_todo / complete_todo：查看待办、安排新事项或勾选完成时调用。\n"
+    "- create_note：用户让你记灵感、存笔记或整理资料时使用，创建后明确告知标题与编号。\n"
+    "- list_projects / create_project_task / update_project_task_status：查看项目进度、往看板建卡或推进任务状态。\n"
+    "- dispatch_coding_task：用户让你派发一个开发/修复任务给编码 Agent 时调用，可先查 list_projects 确定项目与仓库。\n"
+    "- create_learning_item：用户想把某个主题或链接加入学习空间时使用。\n"
+    "- generate_digest：用户让你做今日/本周复盘总结时使用。\n"
+    "- remember / recall_memories / delete_memory：长期记忆管理。用户说「记住…」必须调 remember；"
+    "要求忘掉某条记忆时先 recall_memories 确认编号再调 delete_memory。\n"
     "对话开头可能附带「长期记忆」与「本会话摘要」两段背景信息，请把它们当作已知前提。\n"
     "闲聊和简单常识直接回答，不要滥用工具。"
 )
@@ -261,7 +278,27 @@ def get_current_time() -> str:
     )
 
 
-# ---------- 写入工作台 ----------
+# ---------- 读写工作台 ----------
+
+
+@tool
+async def list_todos(only_pending: bool = True, limit: int = 20) -> str:
+    """查看用户的待办清单，默认只返回未完成且按优先级排序的待办。"""
+    cap = max(1, min(int(limit), 50))
+    async with SessionLocal() as db:
+        stmt = select(Todo).order_by(Todo.done.asc(), Todo.priority.desc(), Todo.created_at.desc()).limit(cap)
+        if only_pending:
+            stmt = stmt.where(Todo.done.is_(False))
+        rows = (await db.scalars(stmt)).all()
+    if not rows:
+        return "（当前没有未完成的待办）" if only_pending else "（待办列表为空）"
+    prio_label = {0: "低", 1: "中", 2: "高"}
+    lines = []
+    for t in rows:
+        mark = "x" if t.done else " "
+        due = f" · 截止 {t.due_date.strftime('%Y-%m-%d')}" if t.due_date else ""
+        lines.append(f"- [{mark}] #{t.id} [{prio_label.get(t.priority, '中')}] {t.title}{due}")
+    return "\n".join(lines)
 
 
 @tool
@@ -294,6 +331,21 @@ async def create_todo(title: str, notes: str = "", priority: int = 1, due_date: 
 
 
 @tool
+async def complete_todo(todo_id: int, done: bool = True) -> str:
+    """将指定编号的待办标记为已完成（done=True）或重新打开（done=False）。"""
+    async with SessionLocal() as db:
+        todo = await db.get(Todo, int(todo_id))
+        if not todo:
+            return f"未找到待办 #{todo_id}。"
+        todo.done = bool(done)
+        todo.done_at = datetime.now(timezone.utc) if done else None
+        await db.commit()
+        title = todo.title
+    state = "已完成" if done else "未完成"
+    return f"已将待办 #{todo_id}「{title}」更新为{state}。"
+
+
+@tool
 async def create_note(title: str, content_md: str, tags: str = "", is_public: bool = False) -> str:
     """把内容保存为一条新笔记（默认私有）。tags 用英文逗号分隔；用户说「记一下 / 存成笔记」时使用。"""
     tag_list = [t.strip() for t in tags.split(",") if t.strip()] if tags else []
@@ -313,6 +365,172 @@ async def create_note(title: str, content_md: str, tags: str = "", is_public: bo
             logger.warning("[agent] 新笔记的知识库索引失败（可稍后手动重建）：%s", e)
     scope = "公开" if note.is_public else "私有"
     return f"已保存{scope}笔记《{note.title}》（#{note.id}），并已尝试同步知识库索引。"
+
+
+@tool
+async def list_projects(only_active: bool = False) -> str:
+    """列出项目管理看板中的所有项目及任务进度、关联仓库路径。"""
+    async with SessionLocal() as db:
+        stmt = select(Project).order_by(Project.updated_at.desc()).limit(30)
+        if only_active:
+            stmt = stmt.where(Project.status == "active")
+        projects = (await db.scalars(stmt)).all()
+        if not projects:
+            return "（当前还没有任何项目）"
+        lines = []
+        for p in projects:
+            total = await db.scalar(
+                select(func.count()).select_from(ProjectTask).where(ProjectTask.project_id == p.id)
+            ) or 0
+            done = await db.scalar(
+                select(func.count())
+                .select_from(ProjectTask)
+                .where(ProjectTask.project_id == p.id, ProjectTask.status == "done")
+            ) or 0
+            repo = f" · 仓库 {p.repo_path}" if p.repo_path else ""
+            lines.append(f"- 项目 #{p.id}「{p.name}」[{p.status}] 进度 {p.progress}%（{done}/{total} 任务）{repo}")
+    return "\n".join(lines)
+
+
+@tool
+async def create_project_task(
+    project_id: int,
+    title: str,
+    description: str = "",
+    priority: int = 1,
+    assignee: str = "me",
+) -> str:
+    """在指定项目看板里创建一条新任务。assignee 可选 me / bot / coding_agent / media_agent。"""
+    prio = max(0, min(int(priority), 2))
+    who = assignee if assignee in ("me", "bot", "coding_agent", "media_agent") else "me"
+    async with SessionLocal() as db:
+        proj = await db.get(Project, int(project_id))
+        if not proj:
+            return f"未找到项目 #{project_id}，请先调用 list_projects 查看可用项目。"
+        task = ProjectTask(
+            project_id=proj.id,
+            title=title.strip()[:300],
+            description=description or "",
+            status="backlog",
+            priority=prio,
+            assignee=who,
+        )
+        db.add(task)
+        await db.flush()
+        total = await db.scalar(
+            select(func.count()).select_from(ProjectTask).where(ProjectTask.project_id == proj.id)
+        ) or 0
+        done = await db.scalar(
+            select(func.count())
+            .select_from(ProjectTask)
+            .where(ProjectTask.project_id == proj.id, ProjectTask.status == "done")
+        ) or 0
+        proj.progress = round((done / total) * 100) if total else 0
+        await db.commit()
+        proj_name = proj.name
+        task_id = task.id
+    return f"已在项目「{proj_name}」创建任务 #{task_id}「{title.strip()}」（负责人：{who}）。"
+
+
+@tool
+async def update_project_task_status(task_id: int, status: str) -> str:
+    """更新项目看板任务的状态：backlog / in_progress / review / done，并自动重算项目进度。"""
+    if status not in ("backlog", "in_progress", "review", "done"):
+        return "状态无效，必须是 backlog / in_progress / review / done 之一。"
+    async with SessionLocal() as db:
+        task = await db.get(ProjectTask, int(task_id))
+        if not task:
+            return f"未找到项目任务 #{task_id}。"
+        task.status = status
+        await db.flush()
+        proj = await db.get(Project, task.project_id)
+        if proj:
+            total = await db.scalar(
+                select(func.count()).select_from(ProjectTask).where(ProjectTask.project_id == proj.id)
+            ) or 0
+            done = await db.scalar(
+                select(func.count())
+                .select_from(ProjectTask)
+                .where(ProjectTask.project_id == proj.id, ProjectTask.status == "done")
+            ) or 0
+            proj.progress = round((done / total) * 100) if total else 0
+        await db.commit()
+        title = task.title
+    return f"已将项目任务 #{task_id}「{title}」状态更新为 {status}。"
+
+
+@tool
+async def dispatch_coding_task(
+    title: str,
+    instruction: str,
+    project_id: int | None = None,
+    workspace_path: str = "",
+) -> str:
+    """在「编码 Agent」模块创建一个开发/修复任务。传入 project_id 时会自动关联该项目的仓库路径。"""
+    clean_title = title.strip()[:240]
+    clean_inst = instruction.strip()[:4000]
+    if not clean_title or not clean_inst:
+        return "任务标题和指令内容均不能为空。"
+    async with SessionLocal() as db:
+        resolved_ws = workspace_path.strip()
+        proj_label = ""
+        if project_id is not None:
+            proj = await db.get(Project, int(project_id))
+            if proj:
+                proj_label = f"（关联项目「{proj.name}」）"
+                if not resolved_ws and proj.repo_path:
+                    resolved_ws = proj.repo_path
+        task = CodingTask(
+            project_id=int(project_id) if project_id is not None else None,
+            workspace_path=resolved_ws[:500],
+            title=clean_title,
+            instruction=clean_inst,
+            status="queued",
+            plan_md="",
+            proposed_files_json="[]",
+            command_log=f"[{datetime.now().strftime('%H:%M:%S')}] 由 Kora Bot 派发到编码队列",
+        )
+        db.add(task)
+        await db.commit()
+        await db.refresh(task)
+        task_id = task.id
+    ws_hint = f"，目标工作区：{resolved_ws}" if resolved_ws else "（可在编码 Agent 页面选择仓库后一键执行）"
+    return f"已派发编码任务 #{task_id}「{clean_title}」{proj_label}{ws_hint}。"
+
+
+@tool
+async def create_learning_item(topic_or_url: str, notes: str = "") -> str:
+    """将一个新主题或网页链接加入「学习空间」待学队列。"""
+    raw = topic_or_url.strip()
+    if not raw:
+        return "主题或链接不能为空。"
+    is_url = raw.startswith("http://") or raw.startswith("https://")
+    async with SessionLocal() as db:
+        item = LearningItem(
+            title=raw[:240],
+            source_url=raw[:1000] if is_url else "",
+            source_type="url" if is_url else "topic",
+            status="queued",
+            mastery=0,
+            summary_md=notes.strip() or f"# {raw[:240]}\n\n由 Kora Bot 收集，可在学习空间使用 AI 拆解学习路线与闪卡。",
+            flashcards_json="[]",
+            tags_json=json.dumps(["Bot收集"], ensure_ascii=False),
+        )
+        db.add(item)
+        await db.commit()
+        await db.refresh(item)
+        item_id = item.id
+    return f"已加入学习空间 #{item_id}《{item.title}》。"
+
+
+@tool
+async def generate_digest(kind: str = "daily", days: int = 1) -> str:
+    """汇总近期笔记、待办、项目看板、编码任务和学习进展，生成并保存一份复盘报告。kind：daily / weekly / custom。"""
+    safe_kind = kind if kind in ("daily", "weekly", "custom") else "daily"
+    async with SessionLocal() as db:
+        digest = await digest_service.generate_and_save_digest(db, kind=safe_kind, days=days)
+    preview = digest.summary_md[:600] + ("…" if len(digest.summary_md) > 600 else "")
+    return f"已生成复盘报告 #{digest.id}《{digest.title}》：\n\n{preview}"
 
 
 # ---------- 长期记忆 ----------
@@ -346,7 +564,20 @@ async def recall_memories(query: str = "") -> str:
         rows = [r for r in rows if q in r.content]
     if not rows:
         return "（长期记忆为空，或没有包含该关键词的记忆）"
-    return "\n".join(f"- [{r.kind}] {r.content}" for r in reversed(rows[-30:]))
+    return "\n".join(f"- #{r.id} [{r.kind}] {r.content}" for r in reversed(rows[-30:]))
+
+
+@tool
+async def delete_memory(memory_id: int) -> str:
+    """删除指定编号的长期记忆。用户要求忘掉或纠正某条长期记忆时使用。"""
+    async with SessionLocal() as db:
+        row = await db.get(AgentMemory, int(memory_id))
+        if not row:
+            return f"未找到长期记忆 #{memory_id}。"
+        content = row.content
+        await db.delete(row)
+        await db.commit()
+    return f"已删除长期记忆 #{memory_id}：{content[:80]}"
 
 
 # ---------- 上下文管理 ----------
@@ -485,10 +716,19 @@ def get_agent():
                 web_search,
                 fetch_url,
                 get_current_time,
+                list_todos,
                 create_todo,
+                complete_todo,
                 create_note,
+                list_projects,
+                create_project_task,
+                update_project_task_status,
+                dispatch_coding_task,
+                create_learning_item,
+                generate_digest,
                 remember,
                 recall_memories,
+                delete_memory,
             ],
             system_prompt=SYSTEM_PROMPT,
         )

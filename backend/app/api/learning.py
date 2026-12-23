@@ -19,6 +19,14 @@ class Flashcard(BaseModel):
     q: str
     a: str
     mastered: bool = False
+    interval_days: int = 0
+    next_review_at: str = ""
+    reviews: int = 0
+
+
+class ReviewCardIn(BaseModel):
+    card_index: int = Field(ge=0)
+    rating: str = Field(pattern="^(again|good|easy)$")
 
 
 class LearningAnalyzeIn(BaseModel):
@@ -250,3 +258,111 @@ async def delete_learning(
         raise HTTPException(status_code=404, detail="学习条目不存在")
     await db.delete(item)
     await db.commit()
+
+
+@router.post("/{item_id}/review-card", response_model=LearningOut)
+async def review_flashcard(
+    item_id: int,
+    body: ReviewCardIn,
+    db: AsyncSession = Depends(get_db),
+    _user=Depends(get_current_user),
+):
+    """间隔重复复习评分：again 重置 / good 进阶(1→3→7→14→30天) / easy 快速进阶(3→7→14→30→60天)。"""
+    from datetime import timedelta, timezone
+
+    item = await db.get(LearningItem, item_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="学习条目不存在")
+
+    try:
+        cards = json.loads(item.flashcards_json or "[]")
+    except Exception:
+        cards = []
+    if body.card_index >= len(cards):
+        raise HTTPException(status_code=400, detail="闪卡索引超出范围")
+
+    card = dict(cards[body.card_index])
+    prev_interval = int(card.get("interval_days") or 0)
+    reviews = int(card.get("reviews") or 0) + 1
+
+    good_steps = [1, 3, 7, 14, 30]
+    easy_steps = [3, 7, 14, 30, 60]
+
+    if body.rating == "again":
+        next_interval = 0
+        card["mastered"] = False
+    elif body.rating == "good":
+        next_interval = next((s for s in good_steps if s > prev_interval), 30)
+        card["mastered"] = True
+    else:  # easy
+        next_interval = next((s for s in easy_steps if s > prev_interval), 60)
+        card["mastered"] = True
+
+    now = datetime.now(timezone.utc)
+    card["interval_days"] = next_interval
+    card["reviews"] = reviews
+    card["next_review_at"] = (now + timedelta(days=next_interval)).strftime("%Y-%m-%d")
+    cards[body.card_index] = card
+
+    item.flashcards_json = json.dumps(cards, ensure_ascii=False)
+    mastered_cnt = sum(1 for c in cards if isinstance(c, dict) and c.get("mastered"))
+    item.mastery = round((mastered_cnt / len(cards)) * 100) if cards else 0
+    if item.mastery == 100:
+        item.status = "mastered"
+    elif item.mastery > 0:
+        item.status = "learning"
+    else:
+        item.status = "learning"
+
+    await db.commit()
+    await db.refresh(item)
+    return _to_out(item)
+
+
+@router.post("/{item_id}/to-note")
+async def convert_learning_to_note(
+    item_id: int,
+    db: AsyncSession = Depends(get_db),
+    _user=Depends(get_current_user),
+):
+    """将学习指南与自测闪卡一键沉淀为个人知识库笔记并同步 RAG 向量索引。"""
+    import logging
+    from app.models.note import Note
+    from app.services import knowledge_service
+
+    item = await db.get(LearningItem, item_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="学习条目不存在")
+
+    out = _to_out(item)
+    sections = []
+    if out.source_url:
+        sections.append(f"> 原文参考：{out.source_url}\n")
+    if out.summary_md.strip():
+        sections.append(out.summary_md.strip())
+    if out.flashcards:
+        sections.append("\n---\n\n## 自测闪卡整理\n")
+        for idx, card in enumerate(out.flashcards, 1):
+            sections.append(f"### Q{idx}. {card.q}\n\n{card.a}\n")
+
+    note_tags = list(dict.fromkeys(["学习沉淀", *out.tags]))[:6]
+    note = Note(
+        title=f"学习沉淀：{out.title}"[:200],
+        content_md="\n\n".join(sections),
+        tags=note_tags,
+        is_public=False,
+    )
+    db.add(note)
+    await db.commit()
+    await db.refresh(note)
+
+    try:
+        await knowledge_service.index_note_safe(note)
+    except Exception as e:  # noqa: BLE001
+        logging.getLogger("uvicorn.error").warning("[learning] 沉淀笔记 RAG 索引失败：%s", e)
+
+    return {
+        "note_id": note.id,
+        "title": note.title,
+        "message": f"已沉淀为笔记《{note.title}》（#{note.id}）并同步知识库索引",
+    }

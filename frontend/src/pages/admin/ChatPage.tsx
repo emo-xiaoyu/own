@@ -21,10 +21,19 @@ const TOOL_LABELS: Record<string, string> = {
   web_search: "正在联网搜索…",
   fetch_url: "正在阅读网页…",
   get_current_time: "正在查看时间…",
+  list_todos: "正在查看待办清单…",
   create_todo: "正在创建待办…",
+  complete_todo: "正在更新待办状态…",
   create_note: "正在保存笔记…",
+  list_projects: "正在查看项目看板…",
+  create_project_task: "正在创建项目任务…",
+  update_project_task_status: "正在推进任务状态…",
+  dispatch_coding_task: "正在派发编码任务…",
+  create_learning_item: "正在加入学习空间…",
+  generate_digest: "正在生成复盘总结…",
   remember: "正在写入长期记忆…",
   recall_memories: "正在回忆…",
+  delete_memory: "正在清理长期记忆…",
 };
 
 export function ChatPage() {

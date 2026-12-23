@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import (
     ai_settings,
     auth,
+    automation,
     blindbox,
     chat,
     coding,
@@ -21,13 +22,15 @@ from app.api import (
     projects,
     quotes,
     todos,
+    vault,
+    workbench,
 )
 from app.core.config import settings
 from app.core.deps import get_current_user
 from app.db.session import SessionLocal
 from app.schemas.chat import AIStatusOut
 from app.seed import seed
-from app.services import runtime_config
+from app.services import runtime_config, scheduler_service
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -43,7 +46,11 @@ async def lifespan(app: FastAPI):
             await runtime_config.load(db)  # 设置页保存的配置优先于 .env
     except Exception as e:
         logger.warning("[ai-config] 加载运行时配置失败，先用 .env 兜底：%s", e)
-    yield
+    scheduler_service.start_scheduler()
+    try:
+        yield
+    finally:
+        await scheduler_service.stop_scheduler()
 
 
 app = FastAPI(title=settings.app_name, lifespan=lifespan)
@@ -73,6 +80,9 @@ for router in (
     learning.router,
     media.router,
     coding.router,
+    workbench.router,
+    automation.router,
+    vault.router,
 ):
     app.include_router(router, prefix="/api")
 

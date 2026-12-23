@@ -33,3 +33,4 @@ generated-images/
 .zcode/
 
 .cache/
+backend/storage/

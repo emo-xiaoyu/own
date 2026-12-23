@@ -234,3 +234,55 @@ async def delete_task(
     await db.flush()
     await _recompute_progress(db, project_id)
     await db.commit()
+
+
+@router.post("/tasks/{task_id}/dispatch-coding", status_code=status.HTTP_201_CREATED)
+async def dispatch_task_to_coding(
+    task_id: int,
+    db: AsyncSession = Depends(get_db),
+    _user=Depends(get_current_user),
+):
+    """一键将项目看板卡片派发给编码 Agent，并自动标记卡片为进行中 / coding_agent 负责。"""
+    from app.models.coding_task import CodingTask
+
+    task = await db.get(ProjectTask, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="项目任务不存在")
+    proj = await db.get(Project, task.project_id)
+    if not proj:
+        raise HTTPException(status_code=404, detail="所属项目不存在")
+
+    instruction_parts = [f"项目：{proj.name}", f"看板任务：{task.title}"]
+    if task.description.strip():
+        instruction_parts.append(f"任务详情：\n{task.description.strip()}")
+    if proj.description.strip():
+        instruction_parts.append(f"项目背景：{proj.description.strip()}")
+
+    coding_task = CodingTask(
+        project_id=proj.id,
+        workspace_path=(proj.repo_path or "")[:500],
+        title=task.title[:240],
+        instruction="\n\n".join(instruction_parts)[:4000],
+        status="queued",
+        plan_md="",
+        proposed_files_json="[]",
+        command_log=f"[{datetime.now().strftime('%H:%M:%S')}] 从项目「{proj.name}」看板任务 #{task.id} 一键派发",
+    )
+    db.add(coding_task)
+
+    task.assignee = "coding_agent"
+    if task.status == "backlog":
+        task.status = "in_progress"
+    await db.flush()
+    await _recompute_progress(db, proj.id)
+    await db.commit()
+    await db.refresh(coding_task)
+
+    return {
+        "coding_task_id": coding_task.id,
+        "task_id": task.id,
+        "project_id": proj.id,
+        "workspace_path": coding_task.workspace_path,
+        "status": coding_task.status,
+        "message": f"已派发到编码 Agent（任务 #{coding_task.id}）",
+    }

@@ -14,6 +14,8 @@ from app.models.digest import Digest
 from app.models.learning import LearningItem
 from app.models.media_job import MediaJob
 from app.models.coding_task import CodingTask
+from app.models.automation import ApiToken, AutomationConfig
+from app.models.vault import VaultItem
 
 __all__ = [
     "User",
@@ -34,4 +36,7 @@ __all__ = [
     "LearningItem",
     "MediaJob",
     "CodingTask",
+    "AutomationConfig",
+    "ApiToken",
+    "VaultItem",
 ]

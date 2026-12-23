@@ -35,6 +35,7 @@ import { PostsPage } from "@/pages/admin/PostsPage";
 import { ProjectsPage } from "@/pages/admin/ProjectsPage";
 import { SettingsPage } from "@/pages/admin/SettingsPage";
 import { TodosPage } from "@/pages/admin/TodosPage";
+import { VaultPage } from "@/pages/admin/VaultPage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -101,6 +102,7 @@ export default function App() {
                 <Route path="/admin/learning" element={<LearningPage />} />
                 <Route path="/admin/media" element={<MediaStudioPage />} />
                 <Route path="/admin/coding" element={<CodingAgentPage />} />
+                <Route path="/admin/vault" element={<VaultPage />} />
                 <Route path="/admin/posts" element={<PostsPage />} />
                 <Route path="/admin/chat" element={<ChatPage />} />
                 <Route path="/admin/settings" element={<SettingsPage />} />

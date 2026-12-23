@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import get_current_user, get_db
+from app.core.deps import get_current_user, get_current_user_media, get_db
 from app.models.media_job import MediaJob
 from app.services import runtime_config
 
@@ -125,7 +125,11 @@ async def delete_job(
 
 
 @router.get("/files/{bucket}/{filename}")
-async def serve_media_file(bucket: str, filename: str):
+async def serve_media_file(
+    bucket: str,
+    filename: str,
+    _user=Depends(get_current_user_media),
+):
     if bucket not in ("uploads", "outputs"):
         raise HTTPException(status_code=404, detail="目录不存在")
     safe = _safe_name(filename)

@@ -8,17 +8,20 @@ import {
   FolderKanban,
   Gift,
   GraduationCap,
+  HardDrive,
   Home,
   LayoutDashboard,
   ListTodo,
   LogOut,
   NotebookPen,
+  Search,
   Settings,
   Smartphone,
   Sparkles,
 } from "lucide-react";
 
 import { KoraLogo } from "@/components/BrandLogo";
+import { CommandPalette, openCommandPalette } from "@/components/CommandPalette";
 import { useAuth } from "@/lib/auth";
 import { ThemeToggle } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -31,6 +34,7 @@ const NAV_ITEMS = [
   { to: "/admin/learning", label: "学习空间", hint: "Learn", icon: GraduationCap, end: false },
   { to: "/admin/media", label: "创作画室", hint: "Media", icon: Film, end: false },
   { to: "/admin/coding", label: "编码 Agent", hint: "Code", icon: Code2, end: false },
+  { to: "/admin/vault", label: "云端中转站", hint: "Vault", icon: HardDrive, end: false },
   { to: "/admin/notes", label: "笔记知识库", hint: "Notes", icon: NotebookPen, end: false },
   { to: "/admin/todos", label: "任务待办", hint: "Tasks", icon: ListTodo, end: false },
   { to: "/admin/posts", label: "文章发布", hint: "Posts", icon: FileText, end: false },
@@ -128,6 +132,8 @@ export function AdminLayout() {
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
+      <CommandPalette />
+
       {/* 桌面端侧边栏 */}
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-border bg-card md:flex">
         <div className="flex h-15 items-center gap-2.5 border-b border-border px-4">
@@ -141,6 +147,22 @@ export function AdminLayout() {
             </span>
           </span>
         </div>
+
+        {/* 全局搜索 / 速记入口 */}
+        <div className="border-b border-border px-3 py-2.5">
+          <button
+            type="button"
+            onClick={() => openCommandPalette("search")}
+            className="flex w-full items-center gap-2 rounded-lg border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:bg-muted hover:text-foreground"
+          >
+            <Search size={13} />
+            <span className="flex-1 text-left">全局搜索 / 速记…</span>
+            <kbd className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+              ⌘K
+            </kbd>
+          </button>
+        </div>
+
         <div className="flex-1 space-y-1 overflow-y-auto p-3">
           <NavLinks />
         </div>
@@ -155,6 +177,14 @@ export function AdminLayout() {
             Kora
           </span>
           <div className="flex items-center gap-1">
+            <button
+              onClick={() => openCommandPalette("search")}
+              className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+              aria-label="全局搜索"
+              title="全局搜索 / 速记"
+            >
+              <Search size={18} />
+            </button>
             <button
               onClick={() => navigate("/m")}
               className="rounded-md p-2 text-primary hover:bg-muted"

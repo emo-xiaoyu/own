@@ -248,3 +248,312 @@ export async function getTodayQuote(): Promise<Quote> {
 export async function refreshQuote(): Promise<Quote> {
   return (await api.post<Quote>("/quotes/refresh")).data;
 }
+
+// ---------- 工作台中枢（Overview / 全局搜索 / 速记 / 记忆） ----------
+
+export interface WorkbenchCounts {
+  notes: number;
+  todos_pending: number;
+  todos_total: number;
+  projects_active: number;
+  projects_total: number;
+  project_tasks_open: number;
+  coding_running: number;
+  coding_total: number;
+  learning_total: number;
+  flashcards_pending: number;
+  posts_published: number;
+  posts_draft: number;
+  sessions: number;
+  digests: number;
+  memories: number;
+}
+
+export interface WorkbenchOverview {
+  counts: WorkbenchCounts;
+  urgent_todos: Array<{
+    id: number;
+    title: string;
+    notes: string;
+    priority: number;
+    due_date: string | null;
+    done: boolean;
+    created_at: string;
+  }>;
+  active_projects: Array<{
+    id: number;
+    name: string;
+    description: string;
+    status: string;
+    color: string;
+    progress: number;
+    repo_path: string;
+    task_count: number;
+    done_count: number;
+    updated_at: string;
+  }>;
+  recent_coding_tasks: Array<{
+    id: number;
+    project_id: number | null;
+    title: string;
+    status: string;
+    workspace_path: string;
+    updated_at: string;
+  }>;
+  recent_learning: Array<{
+    id: number;
+    title: string;
+    status: string;
+    mastery: number;
+    pending_cards: number;
+    total_cards: number;
+    updated_at: string;
+  }>;
+  latest_digest: {
+    id: number;
+    kind: string;
+    title: string;
+    summary_md: string;
+    stats: Record<string, number>;
+    created_at: string;
+  } | null;
+  recent_notes: Array<{
+    id: number;
+    title: string;
+    tags: string[];
+    pinned: boolean;
+    is_public: boolean;
+    updated_at: string;
+  }>;
+  recent_memories: Array<{
+    id: number;
+    content: string;
+    kind: string;
+    created_at: string;
+  }>;
+}
+
+export interface SearchHit {
+  kind: "note" | "todo" | "project" | "project_task" | "coding" | "learning" | "digest" | "post" | "vault";
+  id: number;
+  title: string;
+  snippet: string;
+  badge: string;
+  route: string;
+  updated_at: string | null;
+}
+
+export type QuickCaptureKind = "note" | "todo" | "learning" | "project_task" | "memory";
+
+export interface QuickCaptureInput {
+  kind: QuickCaptureKind;
+  title?: string;
+  content?: string;
+  tags?: string[];
+  priority?: number;
+  project_id?: number | null;
+  memory_kind?: "fact" | "preference" | "plan";
+}
+
+export interface QuickCaptureResult {
+  kind: string;
+  id: number;
+  title: string;
+  route: string;
+  message: string;
+}
+
+export interface AgentMemoryItem {
+  id: number;
+  content: string;
+  kind: "fact" | "preference" | "plan";
+  source: string;
+  created_at: string;
+}
+
+export async function getWorkbenchOverview(): Promise<WorkbenchOverview> {
+  return (await api.get<WorkbenchOverview>("/workbench/overview")).data;
+}
+
+export async function searchWorkbench(q: string, limit = 24): Promise<SearchHit[]> {
+  return (await api.get<SearchHit[]>("/workbench/search", { params: { q, limit } })).data;
+}
+
+export async function quickCapture(data: QuickCaptureInput): Promise<QuickCaptureResult> {
+  return (await api.post<QuickCaptureResult>("/workbench/quick-capture", data)).data;
+}
+
+export async function listMemories(): Promise<AgentMemoryItem[]> {
+  return (await api.get<AgentMemoryItem[]>("/workbench/memories")).data;
+}
+
+export async function createMemory(content: string, kind: "fact" | "preference" | "plan" = "fact"): Promise<AgentMemoryItem> {
+  return (await api.post<AgentMemoryItem>("/workbench/memories", { content, kind })).data;
+}
+
+export async function deleteMemory(id: number): Promise<void> {
+  await api.delete(`/workbench/memories/${id}`);
+}
+
+// ---------- P1 云端自动化、通知通道与 Personal Access Tokens ----------
+
+export type NotifyChannel = "none" | "feishu" | "wecom" | "telegram" | "webhook";
+
+export interface AutomationConfig {
+  daily_digest_enabled: boolean;
+  daily_digest_hour: number;
+  weekly_digest_enabled: boolean;
+  weekly_digest_weekday: number;
+  weekly_digest_hour: number;
+  todo_reminder_enabled: boolean;
+  todo_reminder_hour: number;
+  notify_on_coding_done: boolean;
+
+  notify_channel: NotifyChannel;
+  webhook_url_set: boolean;
+  webhook_url_masked: string;
+  telegram_bot_token_set: boolean;
+  telegram_bot_token_masked: string;
+  telegram_chat_id: string;
+
+  last_daily_digest_date: string;
+  last_weekly_digest_key: string;
+  last_todo_reminder_date: string;
+  scheduler: {
+    running: boolean;
+    last_tick_at: string | null;
+    timezone: string;
+  };
+}
+
+export interface AutomationConfigInput {
+  daily_digest_enabled: boolean;
+  daily_digest_hour: number;
+  weekly_digest_enabled: boolean;
+  weekly_digest_weekday: number;
+  weekly_digest_hour: number;
+  todo_reminder_enabled: boolean;
+  todo_reminder_hour: number;
+  notify_on_coding_done: boolean;
+  notify_channel: NotifyChannel;
+  webhook_url?: string;
+  telegram_bot_token?: string;
+  telegram_chat_id?: string;
+}
+
+export interface NotifyResult {
+  ok: boolean;
+  channel: string;
+  detail: string;
+}
+
+export interface ApiTokenItem {
+  id: number;
+  name: string;
+  token_prefix: string;
+  scopes: string;
+  revoked: boolean;
+  last_used_at: string | null;
+  created_at: string;
+}
+
+export interface ApiTokenCreated extends ApiTokenItem {
+  token: string;
+}
+
+export async function getAutomationConfig(): Promise<AutomationConfig> {
+  return (await api.get<AutomationConfig>("/automation/config")).data;
+}
+
+export async function saveAutomationConfig(data: AutomationConfigInput): Promise<AutomationConfig> {
+  return (await api.put<AutomationConfig>("/automation/config", data)).data;
+}
+
+export async function testAutomationNotify(): Promise<NotifyResult> {
+  return (await api.post<NotifyResult>("/automation/test-notify")).data;
+}
+
+export async function runAutomationJobNow(
+  job: "daily_digest" | "weekly_digest" | "todo_reminder",
+): Promise<{ job: string; title: string; notify: NotifyResult }> {
+  return (await api.post("/automation/run-now", { job })).data;
+}
+
+export async function listApiTokens(): Promise<ApiTokenItem[]> {
+  return (await api.get<ApiTokenItem[]>("/automation/tokens")).data;
+}
+
+export async function createApiToken(name: string): Promise<ApiTokenCreated> {
+  return (await api.post<ApiTokenCreated>("/automation/tokens", { name })).data;
+}
+
+export async function deleteApiToken(id: number): Promise<void> {
+  await api.delete(`/automation/tokens/${id}`);
+}
+
+// ---------- P2 云端中转站（Cloud Vault） & P3 鉴权文件 URL ----------
+
+/** 为 <img> / <video> / <audio> / <a download> 拼接私有文件鉴权 token */
+export function withAuthToken(url: string): string {
+  if (!url) return "";
+  const token = useAuth.getState().token;
+  if (!token) return url;
+  const sep = url.includes("?") ? "&" : "?";
+  return `${url}${sep}token=${encodeURIComponent(token)}`;
+}
+
+export type VaultKind = "clip" | "file" | "bookmark";
+
+export interface VaultItem {
+  id: number;
+  kind: VaultKind;
+  title: string;
+  content_text: string;
+  file_name: string;
+  mime_type: string;
+  size_bytes: number;
+  pinned: boolean;
+  indexed_note_id: number | null;
+  download_url: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function listVaultItems(kind?: VaultKind, q = ""): Promise<VaultItem[]> {
+  return (
+    await api.get<VaultItem[]>("/vault", {
+      params: { ...(kind ? { kind } : {}), ...(q ? { q } : {}) },
+    })
+  ).data;
+}
+
+export async function createVaultClip(data: {
+  kind: "clip" | "bookmark";
+  title?: string;
+  content_text: string;
+  pinned?: boolean;
+}): Promise<VaultItem> {
+  return (await api.post<VaultItem>("/vault/clips", data)).data;
+}
+
+export async function uploadVaultFile(file: File, title = ""): Promise<VaultItem> {
+  return (
+    await api.post<VaultItem>(
+      `/vault/upload?filename=${encodeURIComponent(file.name)}${title ? `&title=${encodeURIComponent(title)}` : ""}`,
+      file,
+      { headers: { "Content-Type": file.type || "application/octet-stream" } },
+    )
+  ).data;
+}
+
+export async function toggleVaultPin(id: number, pinned: boolean): Promise<VaultItem> {
+  return (await api.patch<VaultItem>(`/vault/${id}`, { pinned })).data;
+}
+
+export async function vaultToNote(id: number): Promise<{ note_id: number; title: string; message: string }> {
+  return (await api.post(`/vault/${id}/to-note`)).data;
+}
+
+export async function deleteVaultItem(id: number): Promise<void> {
+  await api.delete(`/vault/${id}`);
+}

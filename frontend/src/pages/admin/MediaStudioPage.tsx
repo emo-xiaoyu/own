@@ -12,7 +12,7 @@ import {
   Upload,
 } from "lucide-react";
 
-import { api, errMessage } from "@/lib/api";
+import { api, errMessage, withAuthToken } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 interface MediaJob {
@@ -391,19 +391,19 @@ export function MediaStudioPage() {
                   {job.status === "done" && job.output_url ? (
                     job.kind === "image" || job.kind === "video_gif" ? (
                       <img
-                        src={job.output_url}
+                        src={withAuthToken(job.output_url)}
                         alt={job.title}
                         className="h-full w-full object-cover"
                       />
                     ) : job.kind === "video_audio" ? (
                       <div className="flex flex-col items-center gap-3 p-4 w-full">
                         <Music size={28} className="text-primary" />
-                        <audio controls src={job.output_url} className="w-full" />
+                        <audio controls src={withAuthToken(job.output_url)} className="w-full" />
                       </div>
                     ) : (
                       <video
                         controls
-                        src={job.output_url}
+                        src={withAuthToken(job.output_url)}
                         className="h-full w-full object-contain bg-black"
                       />
                     )
@@ -430,7 +430,7 @@ export function MediaStudioPage() {
                   <div className="mt-3 flex items-center justify-between border-t border-border/60 pt-2.5">
                     {job.output_url ? (
                       <a
-                        href={job.output_url}
+                        href={withAuthToken(job.output_url)}
                         download
                         className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                       >

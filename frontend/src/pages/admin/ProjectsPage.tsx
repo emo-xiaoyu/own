@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
@@ -8,11 +9,12 @@ import {
   FolderGit2,
   FolderKanban,
   Plus,
+  Rocket,
   Trash2,
   User,
 } from "lucide-react";
 
-import { api } from "@/lib/api";
+import { api, errMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 interface Project {
@@ -158,12 +160,26 @@ export function ProjectsPage() {
     },
   });
 
+  const [dispatchNotice, setDispatchNotice] = useState<{ ok: boolean; text: string } | null>(null);
+
   const deleteTask = useMutation({
     mutationFn: (id: number) => api.delete(`/projects/tasks/${id}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["project-tasks", activeId] });
       qc.invalidateQueries({ queryKey: ["projects"] });
     },
+  });
+
+  const dispatchToCoding = useMutation({
+    mutationFn: (taskId: number) =>
+      api.post<{ coding_task_id: number; message: string }>(`/projects/tasks/${taskId}/dispatch-coding`),
+    onSuccess: (resp) => {
+      setDispatchNotice({ ok: true, text: resp.data.message });
+      qc.invalidateQueries({ queryKey: ["project-tasks", activeId] });
+      qc.invalidateQueries({ queryKey: ["projects"] });
+      qc.invalidateQueries({ queryKey: ["workbench-overview"] });
+    },
+    onError: (e) => setDispatchNotice({ ok: false, text: errMessage(e) }),
   });
 
   const handleAddProject = (e: FormEvent) => {
@@ -391,6 +407,23 @@ export function ProjectsPage() {
                     添加任务
                   </button>
                 </form>
+                {dispatchNotice && (
+                  <div
+                    className={cn(
+                      "mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-xs",
+                      dispatchNotice.ok
+                        ? "bg-sky-500/10 text-sky-700 dark:text-sky-300"
+                        : "bg-destructive/10 text-destructive",
+                    )}
+                  >
+                    <span>{dispatchNotice.text}</span>
+                    {dispatchNotice.ok && (
+                      <Link to="/admin/coding" className="font-semibold underline">
+                        前往编码 Agent 执行 →
+                      </Link>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* 四列看板 */}
@@ -459,19 +492,33 @@ export function ProjectsPage() {
                                       {prio.label}
                                     </span>
                                   </div>
-                                  {col.next && (
-                                    <button
-                                      onClick={() =>
-                                        updateTask.mutate({
-                                          id: task.id,
-                                          patch: { status: col.next },
-                                        })
-                                      }
-                                      className="inline-flex items-center gap-0.5 rounded-md bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary hover:bg-primary hover:text-primary-foreground"
-                                    >
-                                      推进 <ArrowRight size={10} />
-                                    </button>
-                                  )}
+                                  <div className="flex items-center gap-1">
+                                    {col.id !== "done" && (
+                                      <button
+                                        type="button"
+                                        onClick={() => dispatchToCoding.mutate(task.id)}
+                                        disabled={dispatchToCoding.isPending}
+                                        title="一键派发给云端编码 Agent"
+                                        className="inline-flex items-center gap-0.5 rounded-md bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 hover:bg-sky-500 hover:text-white dark:text-sky-300"
+                                      >
+                                        <Rocket size={10} />
+                                        派码
+                                      </button>
+                                    )}
+                                    {col.next && (
+                                      <button
+                                        onClick={() =>
+                                          updateTask.mutate({
+                                            id: task.id,
+                                            patch: { status: col.next },
+                                          })
+                                        }
+                                        className="inline-flex items-center gap-0.5 rounded-md bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary hover:bg-primary hover:text-primary-foreground"
+                                      >
+                                        推进 <ArrowRight size={10} />
+                                      </button>
+                                    )}
+                                  </div>
                                 </div>
                               </div>
                             );
