@@ -1,7 +1,8 @@
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
 import {
   Bot,
+  ChevronRight,
   Code2,
   FileText,
   Film,
@@ -13,11 +14,14 @@ import {
   LayoutDashboard,
   ListTodo,
   LogOut,
+  Mail,
   NotebookPen,
+  PlusCircle,
   Search,
   Settings,
   Smartphone,
   Sparkles,
+  type LucideIcon,
 } from "lucide-react";
 
 import { KoraLogo } from "@/components/BrandLogo";
@@ -26,57 +30,97 @@ import { useAuth } from "@/lib/auth";
 import { ThemeToggle } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
-const NAV_ITEMS = [
-  { to: "/admin", label: "总览", hint: "Overview", icon: LayoutDashboard, end: true },
-  { to: "/admin/chat", label: "Bot 指挥台", hint: "Agents", icon: Bot, end: false },
-  { to: "/admin/projects", label: "项目管理", hint: "Kanban", icon: FolderKanban, end: false },
-  { to: "/admin/digests", label: "复盘总结", hint: "Digest", icon: Sparkles, end: false },
-  { to: "/admin/learning", label: "学习空间", hint: "Learn", icon: GraduationCap, end: false },
-  { to: "/admin/media", label: "创作画室", hint: "Media", icon: Film, end: false },
-  { to: "/admin/coding", label: "编码 Agent", hint: "Code", icon: Code2, end: false },
-  { to: "/admin/vault", label: "云端中转站", hint: "Vault", icon: HardDrive, end: false },
-  { to: "/admin/notes", label: "笔记知识库", hint: "Notes", icon: NotebookPen, end: false },
-  { to: "/admin/todos", label: "任务待办", hint: "Tasks", icon: ListTodo, end: false },
-  { to: "/admin/posts", label: "文章发布", hint: "Posts", icon: FileText, end: false },
-  { to: "/admin/settings", label: "系统与 Bot", hint: "Settings", icon: Settings, end: false },
+interface NavItem {
+  to: string;
+  label: string;
+  hint: string;
+  icon: LucideIcon;
+  end?: boolean;
+}
+
+const NAV_GROUPS: Array<{ group: string; items: NavItem[] }> = [
+  {
+    group: "中枢 · CORE",
+    items: [
+      { to: "/admin", label: "工作台总览", hint: "Overview", icon: LayoutDashboard, end: true },
+      { to: "/admin/mail", label: "邮箱中心", hint: "Mail", icon: Mail },
+      { to: "/admin/chat", label: "Bot 指挥台", hint: "Agents", icon: Bot },
+      { to: "/admin/vault", label: "云端中转站", hint: "Vault", icon: HardDrive },
+    ],
+  },
+  {
+    group: "推进 · EXECUTION",
+    items: [
+      { to: "/admin/projects", label: "项目管理", hint: "Kanban", icon: FolderKanban },
+      { to: "/admin/coding", label: "编码 Agent", hint: "Code", icon: Code2 },
+      { to: "/admin/todos", label: "任务待办", hint: "Tasks", icon: ListTodo },
+    ],
+  },
+  {
+    group: "沉淀 · KNOWLEDGE",
+    items: [
+      { to: "/admin/notes", label: "笔记知识库", hint: "Notes", icon: NotebookPen },
+      { to: "/admin/learning", label: "学习空间", hint: "Learn", icon: GraduationCap },
+      { to: "/admin/digests", label: "复盘总结", hint: "Digest", icon: Sparkles },
+    ],
+  },
+  {
+    group: "创作与系统 · STUDIO",
+    items: [
+      { to: "/admin/media", label: "创作画室", hint: "Media", icon: Film },
+      { to: "/admin/posts", label: "文章发布", hint: "Posts", icon: FileText },
+      { to: "/admin/settings", label: "系统与自动化", hint: "Settings", icon: Settings },
+    ],
+  },
 ];
 
-function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+const FLAT_NAV_ITEMS: Array<NavItem & { group: string }> = NAV_GROUPS.flatMap((g) =>
+  g.items.map((item) => ({ ...item, group: g.group })),
+);
+
+function NavGroups({ onNavigate }: { onNavigate?: () => void }) {
   return (
-    <nav className="flex flex-col gap-1" aria-label="工作台导航">
-      {NAV_ITEMS.map(({ to, label, hint, icon: Icon, end }) => (
-        <NavLink
-          key={to}
-          to={to}
-          end={end}
-          onClick={onNavigate}
-          title={hint}
-          className={({ isActive }) =>
-            cn(
-              "group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-              isActive
-                ? "bg-primary/10 text-primary"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground",
-            )
-          }
-        >
-          {({ isActive }) => (
-            <>
-              <span
-                className={cn(
-                  "absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-full bg-primary transition-opacity",
-                  isActive ? "opacity-100" : "opacity-0",
-                )}
-                aria-hidden
-              />
-              <Icon size={17} className="transition-transform group-hover:scale-105" />
-              <span className="flex-1">{label}</span>
-              <span className="text-[10px] font-medium tracking-wider text-muted-foreground/60">
-                {hint}
-              </span>
-            </>
-          )}
-        </NavLink>
+    <nav className="space-y-4" aria-label="工作台导航">
+      {NAV_GROUPS.map(({ group, items }) => (
+        <div key={group} className="space-y-0.5">
+          <p className="px-2.5 pb-1 text-[10px] font-semibold tracking-[0.16em] text-muted-foreground/75">
+            {group}
+          </p>
+          {items.map(({ to, label, hint, icon: Icon, end }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={end}
+              onClick={onNavigate}
+              title={hint}
+              className={({ isActive }) =>
+                cn(
+                  "group relative flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-[13px] font-medium transition-colors",
+                  isActive
+                    ? "bg-primary/10 text-primary"
+                    : "text-muted-foreground hover:bg-muted/80 hover:text-foreground",
+                )
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  <span
+                    className={cn(
+                      "absolute left-0 top-1/2 h-4 w-1 -translate-y-1/2 rounded-full bg-primary transition-opacity",
+                      isActive ? "opacity-100" : "opacity-0",
+                    )}
+                    aria-hidden
+                  />
+                  <Icon size={16} className="shrink-0 transition-transform group-hover:scale-105" />
+                  <span className="flex-1 truncate">{label}</span>
+                  <span className="text-[10px] font-medium tracking-wider text-muted-foreground/55">
+                    {hint}
+                  </span>
+                </>
+              )}
+            </NavLink>
+          ))}
+        </div>
       ))}
     </nav>
   );
@@ -84,38 +128,36 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
 
 function SidebarFooter({ onLogout }: { onLogout: () => void }) {
   return (
-    <div className="space-y-1 border-t border-border p-3">
-      <div className="mb-1.5 flex items-center justify-between px-2">
-        <span className="text-[11px] font-medium text-muted-foreground">外观主题</span>
-        <ThemeToggle />
-      </div>
+    <div className="space-y-0.5 border-t border-border/80 p-2.5">
       <NavLink
         to="/m"
-        className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        className="flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       >
-        <Smartphone size={16} className="text-primary" />
-        手机 H5 指挥台
+        <Smartphone size={15} className="text-primary" />
+        <span>手机 H5 指挥台</span>
+        <span className="ml-auto font-mono text-[10px] text-muted-foreground/70">/m</span>
       </NavLink>
       <NavLink
         to="/bag"
-        className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        className="flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       >
-        <Gift size={16} className="text-amber-500" />
-        盲盒与图鉴乐园
+        <Gift size={15} className="text-amber-500" />
+        <span>3D 盲盒与图鉴</span>
       </NavLink>
       <NavLink
         to="/"
-        className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        className="flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       >
-        <Home size={16} />
-        返回公开主页
+        <Home size={15} />
+        <span>公开个人门户</span>
       </NavLink>
       <button
+        type="button"
         onClick={onLogout}
-        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+        className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
       >
-        <LogOut size={16} />
-        退出登录
+        <LogOut size={15} />
+        <span>退出登录</span>
       </button>
     </div>
   );
@@ -123,7 +165,14 @@ function SidebarFooter({ onLogout }: { onLogout: () => void }) {
 
 export function AdminLayout() {
   const navigate = useNavigate();
+  const location = useLocation();
   const logout = useAuth((s) => s.logout);
+  const username = useAuth((s) => s.user?.username);
+
+  const activeNav =
+    FLAT_NAV_ITEMS.find((item) =>
+      item.end ? location.pathname === item.to : location.pathname.startsWith(item.to),
+    ) ?? FLAT_NAV_ITEMS[0];
 
   const handleLogout = async () => {
     logout();
@@ -135,98 +184,103 @@ export function AdminLayout() {
       <CommandPalette />
 
       {/* 桌面端侧边栏 */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-border bg-card md:flex">
-        <div className="flex h-15 items-center gap-2.5 border-b border-border px-4">
-          <motion.span whileHover={{ scale: 1.06 }} transition={{ type: "spring", stiffness: 360, damping: 18 }}>
-            <KoraLogo size={32} className="rounded-lg shadow-sm shadow-indigo-500/20" />
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-border/80 bg-card/95 backdrop-blur-md md:flex">
+        <div className="flex h-14 items-center gap-2.5 border-b border-border/80 px-4">
+          <motion.span whileHover={{ scale: 1.05 }} transition={{ type: "spring", stiffness: 360, damping: 18 }}>
+            <KoraLogo size={30} className="rounded-lg shadow-xs" />
           </motion.span>
           <span className="flex flex-col leading-none">
-            <span className="text-sm font-bold tracking-wider">Kora</span>
-            <span className="mt-0.5 text-[10px] font-medium tracking-[0.22em] text-muted-foreground">
-              COMMAND CENTER
+            <span className="text-sm font-bold tracking-wide">Kora OS</span>
+            <span className="mt-0.5 text-[10px] font-medium tracking-[0.2em] text-muted-foreground">
+              CLOUD WORKBENCH
             </span>
           </span>
         </div>
 
-        {/* 全局搜索 / 速记入口 */}
-        <div className="border-b border-border px-3 py-2.5">
+        {/* 全局搜索入口 */}
+        <div className="border-b border-border/70 px-3 py-2.5">
           <button
             type="button"
             onClick={() => openCommandPalette("search")}
-            className="flex w-full items-center gap-2 rounded-lg border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:bg-muted hover:text-foreground"
+            className="flex w-full items-center gap-2 rounded-xl border border-border bg-background/80 px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
           >
             <Search size={13} />
-            <span className="flex-1 text-left">全局搜索 / 速记…</span>
-            <kbd className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+            <span className="flex-1 text-left">搜索或跳转模块…</span>
+            <kbd className="rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
               ⌘K
             </kbd>
           </button>
         </div>
 
-        <div className="flex-1 space-y-1 overflow-y-auto p-3">
-          <NavLinks />
+        <div className="flex-1 overflow-y-auto px-2.5 py-3">
+          <NavGroups />
         </div>
         <SidebarFooter onLogout={handleLogout} />
       </aside>
 
       {/* 移动端顶部导航 */}
-      <div className="fixed inset-x-0 top-0 z-40 border-b border-border bg-card/95 backdrop-blur-md md:hidden">
-        <div className="flex h-14 items-center justify-between px-4">
-          <span className="flex items-center gap-2 text-sm font-bold tracking-wider">
-            <KoraLogo size={28} className="rounded-lg" />
-            Kora
+      <div className="fixed inset-x-0 top-0 z-40 border-b border-border/80 bg-card/95 backdrop-blur-md md:hidden">
+        <div className="flex h-13 items-center justify-between px-3.5">
+          <span className="flex items-center gap-2 text-sm font-bold tracking-wide">
+            <KoraLogo size={26} className="rounded-lg" />
+            Kora OS
           </span>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-0.5">
             <button
-              onClick={() => openCommandPalette("search")}
-              className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-              aria-label="全局搜索"
-              title="全局搜索 / 速记"
+              type="button"
+              onClick={() => openCommandPalette("capture")}
+              className="rounded-lg p-2 text-primary hover:bg-muted"
+              aria-label="速记收件箱"
+              title="云端速记"
             >
-              <Search size={18} />
+              <PlusCircle size={17} />
             </button>
             <button
+              type="button"
+              onClick={() => openCommandPalette("search")}
+              className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+              aria-label="全局搜索"
+              title="全局搜索"
+            >
+              <Search size={17} />
+            </button>
+            <button
+              type="button"
               onClick={() => navigate("/m")}
-              className="rounded-md p-2 text-primary hover:bg-muted"
+              className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
               aria-label="手机 H5 指挥台"
               title="手机 H5 指挥台"
             >
-              <Smartphone size={18} />
+              <Smartphone size={17} />
             </button>
             <ThemeToggle />
             <button
-              onClick={() => navigate("/")}
-              className="rounded-md p-2 text-muted-foreground hover:bg-muted"
-              aria-label="返回主页"
-            >
-              <Home size={18} />
-            </button>
-            <button
+              type="button"
               onClick={handleLogout}
-              className="rounded-md p-2 text-muted-foreground hover:bg-muted"
+              className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-destructive"
               aria-label="退出登录"
             >
-              <LogOut size={18} />
+              <LogOut size={17} />
             </button>
           </div>
         </div>
         <div className="overflow-x-auto px-2 pb-2">
           <div className="flex gap-1">
-            {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+            {FLAT_NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
               <NavLink
                 key={to}
                 to={to}
                 end={end}
                 className={({ isActive }) =>
                   cn(
-                    "flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium",
+                    "flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium",
                     isActive
                       ? "bg-primary/10 text-primary"
                       : "text-muted-foreground hover:bg-muted",
                   )
                 }
               >
-                <Icon size={14} />
+                <Icon size={13} />
                 {label}
               </NavLink>
             ))}
@@ -234,11 +288,40 @@ export function AdminLayout() {
         </div>
       </div>
 
-      <main className="flex-1 px-4 pb-10 pt-[7.5rem] md:ml-60 md:pt-8">
-        <div className="mx-auto w-full max-w-5xl">
-          <Outlet />
-        </div>
-      </main>
+      {/* 主工作区 */}
+      <div className="kora-ambient-surface flex min-h-screen min-w-0 flex-1 flex-col md:ml-60">
+        {/* 桌面端顶部工作区状态栏 */}
+        <header className="sticky top-0 z-30 hidden h-14 items-center justify-between border-b border-border/70 bg-background/80 px-6 backdrop-blur-md md:flex">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span className="font-medium">{activeNav.group.split(" · ")[0]}</span>
+            <ChevronRight size={13} className="text-muted-foreground/60" />
+            <span className="font-semibold text-foreground">{activeNav.label}</span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => openCommandPalette("capture")}
+              className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-accent/60"
+            >
+              <PlusCircle size={13} className="text-primary" />
+              云端速记
+            </button>
+            <ThemeToggle />
+            {username && (
+              <span className="rounded-lg border border-border/80 bg-muted/60 px-2.5 py-1 font-mono text-[11px] text-muted-foreground">
+                @{username}
+              </span>
+            )}
+          </div>
+        </header>
+
+        <main className="flex-1 px-4 pb-10 pt-[6.8rem] md:px-7 md:pt-6">
+          <div className="mx-auto w-full max-w-6xl">
+            <Outlet />
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

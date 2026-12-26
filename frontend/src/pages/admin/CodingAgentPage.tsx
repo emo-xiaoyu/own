@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 
 import { MarkdownView } from "@/components/MarkdownView";
+import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/ui/page-header";
 import { api, errMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -313,82 +315,68 @@ export function CodingAgentPage() {
 
   return (
     <div className="space-y-5">
-      {/* 顶部标题 + 状态胶囊 */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-            <Code2 size={23} className="text-sky-500" />
-            云端编码 Agent · 多轮会话工作台
-          </h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            仓库持久克隆在服务器 `/workspaces`，每个会话独立分支 + 持续上下文记忆，支持随时审查 Diff 与一键提 PR。
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium",
-              caps?.claude_available
-                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                : "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400",
-            )}
-          >
-            <Cpu size={13} />
-            {caps?.claude_available
-              ? `Claude Code ${caps.claude_version.split(" ")[0] || "就绪"}`
-              : "Claude Code 未安装"}
-          </span>
-
-          <button
-            type="button"
-            onClick={() => setShowClaudeCfg((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-violet-500/30 bg-violet-500/10 px-3 py-1 text-xs font-medium text-violet-600 dark:text-violet-400"
-          >
-            <SlidersHorizontal size={13} />
-            {caps?.claude_configured
-              ? `${caps.claude_model} (${caps.claude_protocol === "anthropic" ? "Anthropic" : caps.claude_protocol === "openai_responses" ? "Responses" : "OpenAI"})`
-              : "配置大模型"}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowGhConfig((v) => !v)}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium",
-              caps?.github_configured
-                ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
-                : "border-border bg-card text-foreground",
-            )}
-          >
-            <KeyRound size={13} />
-            {caps?.github_configured ? `GitHub @${caps.github_username}` : "连接 GitHub"}
-          </button>
-
-          {caps?.github_configured && (
-            <button
-              type="button"
-              onClick={() => {
-                setShowRepos((v) => !v);
-                if (!showRepos) refetchRepos();
-              }}
-              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium hover:border-primary/40"
+      <PageHeader
+        eyebrow="EXECUTION · CLOUD CODING"
+        title="云端编码 Agent"
+        description="仓库持久克隆在服务器 /workspaces，每个会话独立分支与持续上下文记忆，支持在线审查 Diff 与一键提交 PR。"
+        icon={Code2}
+        actions={
+          <>
+            <span
+              className={cn(
+                "inline-flex h-8 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium",
+                caps?.claude_available
+                  ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                  : "border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+              )}
             >
-              <GitBranch size={13} />
-              {showRepos ? "收起仓库" : "我的 GitHub 仓库"}
-            </button>
-          )}
+              <Cpu size={13} />
+              {caps?.claude_available
+                ? `Claude Code ${caps.claude_version.split(" ")[0] || "就绪"}`
+                : "内置 OpenAI Agent"}
+            </span>
 
-          <button
-            type="button"
-            onClick={() => setShowNewSession((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1 text-xs font-semibold text-primary-foreground shadow-xs"
-          >
-            <MessageSquarePlus size={13} />
-            新建会话
-          </button>
-        </div>
-      </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowClaudeCfg((v) => !v)}
+            >
+              <SlidersHorizontal size={13} className="text-primary" />
+              {caps?.claude_configured
+                ? `${caps.claude_model} (${caps.claude_protocol === "anthropic" ? "Anthropic" : caps.claude_protocol === "openai_responses" ? "Responses" : "OpenAI"})`
+                : "配置大模型"}
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowGhConfig((v) => !v)}
+            >
+              <KeyRound size={13} className={caps?.github_configured ? "text-primary" : ""} />
+              {caps?.github_configured ? `GitHub @${caps.github_username}` : "连接 GitHub"}
+            </Button>
+
+            {caps?.github_configured && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setShowRepos((v) => !v);
+                  if (!showRepos) refetchRepos();
+                }}
+              >
+                <GitBranch size={13} />
+                {showRepos ? "收起仓库" : "GitHub 仓库"}
+              </Button>
+            )}
+
+            <Button size="sm" onClick={() => setShowNewSession((v) => !v)}>
+              <MessageSquarePlus size={13} />
+              新建会话
+            </Button>
+          </>
+        }
+      />
 
       {error && (
         <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-xs text-destructive">
@@ -403,7 +391,7 @@ export function CodingAgentPage() {
             e.preventDefault();
             saveClaudeCfg.mutate();
           }}
-          className="space-y-3 rounded-2xl border border-violet-500/30 bg-card p-4"
+          className="space-y-3 rounded-2xl border border-primary/30 bg-card p-4"
         >
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-xs font-medium text-muted-foreground">国产预设：</span>
@@ -484,7 +472,7 @@ export function CodingAgentPage() {
             e.preventDefault();
             if (ghTokenInput.trim()) saveGhToken.mutate();
           }}
-          className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-indigo-500/30 bg-card p-4"
+          className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-primary/30 bg-card p-4"
         >
           <input
             type="password"

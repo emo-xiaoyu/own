@@ -267,6 +267,8 @@ export interface WorkbenchCounts {
   sessions: number;
   digests: number;
   memories: number;
+  mail_accounts?: number;
+  mail_unread?: number;
 }
 
 export interface WorkbenchOverview {
@@ -331,10 +333,30 @@ export interface WorkbenchOverview {
     kind: string;
     created_at: string;
   }>;
+  recent_mails?: Array<{
+    id: number;
+    account_id: number;
+    subject: string;
+    sender_name: string;
+    sender_email: string;
+    snippet: string;
+    is_read: boolean;
+    received_at: string;
+  }>;
 }
 
 export interface SearchHit {
-  kind: "note" | "todo" | "project" | "project_task" | "coding" | "learning" | "digest" | "post" | "vault";
+  kind:
+    | "note"
+    | "todo"
+    | "project"
+    | "project_task"
+    | "coding"
+    | "learning"
+    | "digest"
+    | "post"
+    | "vault"
+    | "mail";
   id: number;
   title: string;
   snippet: string;
@@ -557,3 +579,251 @@ export async function vaultToNote(id: number): Promise<{ note_id: number; title:
 export async function deleteVaultItem(id: number): Promise<void> {
   await api.delete(`/vault/${id}`);
 }
+
+// ---------- 统一邮箱中心（Unified Mail Center） ----------
+
+export type MailAuthType = "password" | "oauth_google" | "oauth_microsoft";
+
+export interface MailProviderPreset {
+  key: string;
+  label: string;
+  short_label: string;
+  domains: string[];
+  color: string;
+  imap_host: string;
+  imap_port: number;
+  imap_ssl: boolean;
+  smtp_host: string;
+  smtp_port: number;
+  smtp_ssl: boolean;
+  supported_auth: MailAuthType[];
+  default_auth: MailAuthType;
+  guide: string;
+}
+
+export interface MailAccount {
+  id: number;
+  email_address: string;
+  display_name: string;
+  provider: string;
+  provider_label: string;
+  auth_type: MailAuthType;
+  color: string;
+  imap_host: string;
+  imap_port: number;
+  imap_ssl: boolean;
+  smtp_host: string;
+  smtp_port: number;
+  smtp_ssl: boolean;
+  username: string;
+  password_set: boolean;
+  oauth_client_id: string;
+  client_secret_set: boolean;
+  oauth_tenant_id: string;
+  oauth_connected: boolean;
+  proxy_url: string;
+  enabled: boolean;
+  unread_count: number;
+  total_count: number;
+  last_synced_at: string | null;
+  last_error: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MailAccountCreateInput {
+  email_address: string;
+  display_name?: string;
+  provider?: string;
+  auth_type?: MailAuthType;
+  color?: string;
+  imap_host?: string;
+  imap_port?: number;
+  imap_ssl?: boolean;
+  smtp_host?: string;
+  smtp_port?: number;
+  smtp_ssl?: boolean;
+  username?: string;
+  password?: string;
+  oauth_client_id?: string;
+  oauth_client_secret?: string;
+  oauth_tenant_id?: string;
+  proxy_url?: string;
+  enabled?: boolean;
+}
+
+export interface MailMessageSummary {
+  id: number;
+  account_id: number;
+  account_email: string;
+  account_name: string;
+  account_provider: string;
+  account_color: string;
+  remote_uid: string;
+  folder: "INBOX" | "SENT";
+  subject: string;
+  sender_name: string;
+  sender_email: string;
+  recipients: string;
+  snippet: string;
+  is_read: boolean;
+  is_starred: boolean;
+  has_attachments: boolean;
+  has_ai_summary: boolean;
+  linked_todo_id: number | null;
+  linked_note_id: number | null;
+  received_at: string;
+}
+
+export interface MailMessageDetail extends MailMessageSummary {
+  message_id_header: string;
+  body_text: string;
+  body_html: string;
+  attachments: Array<{
+    filename: string;
+    content_type: string;
+    size_bytes: number;
+  }>;
+  ai_summary: string;
+  created_at: string;
+}
+
+export async function getMailPresets(): Promise<MailProviderPreset[]> {
+  return (await api.get<MailProviderPreset[]>("/mail/presets")).data;
+}
+
+export async function listMailAccounts(): Promise<MailAccount[]> {
+  return (await api.get<MailAccount[]>("/mail/accounts")).data;
+}
+
+export async function createMailAccount(data: MailAccountCreateInput): Promise<MailAccount> {
+  return (await api.post<MailAccount>("/mail/accounts", data)).data;
+}
+
+export async function updateMailAccount(
+  id: number,
+  data: Partial<MailAccountCreateInput>,
+): Promise<MailAccount> {
+  return (await api.patch<MailAccount>(`/mail/accounts/${id}`, data)).data;
+}
+
+export async function deleteMailAccount(id: number): Promise<void> {
+  await api.delete(`/mail/accounts/${id}`);
+}
+
+export async function testMailAccount(id: number): Promise<{
+  ok: boolean;
+  protocol: string;
+  inbox_total: number;
+  smtp_verified: boolean;
+  message: string;
+}> {
+  return (await api.post(`/mail/accounts/${id}/test`)).data;
+}
+
+export async function getMailOAuthUrl(
+  accountId: number,
+  redirectUri?: string,
+): Promise<{
+  account_id: number;
+  auth_type: string;
+  redirect_uri: string;
+  authorize_url: string;
+}> {
+  return (
+    await api.get(`/mail/accounts/${accountId}/oauth-url`, {
+      params: redirectUri ? { redirect_uri: redirectUri } : {},
+    })
+  ).data;
+}
+
+export async function syncMailAccounts(accountId?: number, limit = 25): Promise<{
+  synced_accounts: number;
+  total_fetched: number;
+  results: Array<{
+    account_id: number;
+    email_address: string;
+    fetched: number;
+    ok: boolean;
+    error: string;
+  }>;
+}> {
+  return (
+    await api.post("/mail/sync", {
+      ...(accountId !== undefined ? { account_id: accountId } : {}),
+      limit,
+    })
+  ).data;
+}
+
+export async function listMailMessages(params: {
+  account_id?: number | null;
+  folder?: "INBOX" | "SENT" | "ALL";
+  unread_only?: boolean;
+  starred_only?: boolean;
+  q?: string;
+  limit?: number;
+}): Promise<MailMessageSummary[]> {
+  return (
+    await api.get<MailMessageSummary[]>("/mail/messages", {
+      params: {
+        folder: params.folder ?? "INBOX",
+        ...(params.account_id ? { account_id: params.account_id } : {}),
+        ...(params.unread_only ? { unread_only: true } : {}),
+        ...(params.starred_only ? { starred_only: true } : {}),
+        ...(params.q?.trim() ? { q: params.q.trim() } : {}),
+        limit: params.limit ?? 80,
+      },
+    })
+  ).data;
+}
+
+export async function getMailMessage(id: number, markRead = true): Promise<MailMessageDetail> {
+  return (
+    await api.get<MailMessageDetail>(`/mail/messages/${id}`, {
+      params: { mark_read: markRead },
+    })
+  ).data;
+}
+
+export async function patchMailMessage(
+  id: number,
+  data: { is_read?: boolean; is_starred?: boolean },
+): Promise<MailMessageDetail> {
+  return (await api.patch<MailMessageDetail>(`/mail/messages/${id}`, data)).data;
+}
+
+export async function deleteMailMessage(id: number): Promise<void> {
+  await api.delete(`/mail/messages/${id}`);
+}
+
+export async function sendMailMessage(data: {
+  account_id: number;
+  to: string;
+  cc?: string;
+  subject: string;
+  body_text: string;
+  reply_to_message_id?: number | null;
+}): Promise<MailMessageDetail> {
+  return (await api.post<MailMessageDetail>("/mail/send", data)).data;
+}
+
+export async function aiTriageMailMessage(
+  id: number,
+): Promise<{ message_id: number; ai_summary: string }> {
+  return (await api.post(`/mail/messages/${id}/ai-triage`)).data;
+}
+
+export async function mailToTodo(
+  id: number,
+  priority = 1,
+): Promise<{ todo_id: number; title: string; message: string }> {
+  return (await api.post(`/mail/messages/${id}/to-todo`, { priority })).data;
+}
+
+export async function mailToNote(
+  id: number,
+): Promise<{ note_id: number; title: string; message: string }> {
+  return (await api.post(`/mail/messages/${id}/to-note`)).data;
+}
+

@@ -16,6 +16,7 @@ from app.models.media_job import MediaJob
 from app.models.coding_task import CodingTask
 from app.models.automation import ApiToken, AutomationConfig
 from app.models.vault import VaultItem
+from app.models.mail import MailAccount, MailMessage
 
 __all__ = [
     "User",
@@ -39,4 +40,6 @@ __all__ = [
     "AutomationConfig",
     "ApiToken",
     "VaultItem",
+    "MailAccount",
+    "MailMessage",
 ]

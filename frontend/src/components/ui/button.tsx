@@ -6,18 +6,21 @@ type Variant = "default" | "secondary" | "outline" | "ghost" | "destructive";
 type Size = "default" | "sm" | "icon";
 
 const variants: Record<Variant, string> = {
-  default: "bg-primary text-primary-foreground shadow hover:opacity-90",
-  secondary: "bg-secondary text-secondary-foreground hover:opacity-80",
+  default:
+    "bg-primary text-primary-foreground shadow-xs shadow-primary/15 hover:brightness-105 active:scale-[0.99]",
+  secondary:
+    "bg-secondary text-secondary-foreground hover:bg-secondary/80 active:scale-[0.99]",
   outline:
-    "border border-input bg-transparent hover:bg-accent hover:text-accent-foreground",
-  ghost: "hover:bg-accent hover:text-accent-foreground",
-  destructive: "bg-destructive text-destructive-foreground hover:opacity-90",
+    "border border-border bg-card text-foreground shadow-2xs hover:border-primary/40 hover:bg-accent/60 active:scale-[0.99]",
+  ghost: "text-muted-foreground hover:bg-muted hover:text-foreground",
+  destructive:
+    "bg-destructive text-destructive-foreground shadow-xs hover:brightness-105 active:scale-[0.99]",
 };
 
 const sizes: Record<Size, string> = {
-  default: "h-9 px-4 py-2 text-sm",
-  sm: "h-8 px-3 text-xs",
-  icon: "h-9 w-9",
+  default: "h-9 px-4 py-2 text-xs font-semibold sm:text-sm",
+  sm: "h-8 px-3 text-xs font-medium",
+  icon: "h-8 w-8",
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -36,8 +39,8 @@ export function Button({
     <button
       type={type}
       className={cn(
-        "inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-all",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+        "inline-flex items-center justify-center gap-1.5 rounded-xl transition-all",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30",
         "disabled:pointer-events-none disabled:opacity-50",
         variants[variant],
         sizes[size],

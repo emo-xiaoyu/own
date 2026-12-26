@@ -3,8 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import { ArrowLeft } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
 import { MarkdownView } from "@/components/MarkdownView";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
 import { api, type Note } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 
@@ -41,33 +42,39 @@ export function NoteDetailPage() {
 
   return (
     <motion.article
-      initial={{ opacity: 0, y: 20 }}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-      className="mx-auto w-full max-w-3xl px-4 py-14 md:py-16"
+      transition={{ duration: 0.35, ease: "easeOut" }}
+      className="mx-auto w-full max-w-3xl px-4 py-12 md:py-16"
     >
       <Link
         to="/notes"
-        className="mb-10 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-primary"
+        className="mb-6 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-primary"
       >
-        <ArrowLeft size={15} />
-        返回笔记
+        <ArrowLeft size={14} />
+        返回公开笔记
       </Link>
-      <header className="mb-10 space-y-4">
-        <p className="text-xs tracking-[0.35em] text-muted-foreground">NOTE</p>
-        <h1 className="font-display text-3xl font-bold leading-snug tracking-wide md:text-4xl">
-          {note.title || "无标题"}
-        </h1>
-        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <span className="tracking-wide">{formatDate(note.updated_at)}</span>
-          {note.tags.map((tag) => (
-            <Badge key={tag} variant="secondary" className="bg-jade-soft/60 text-secondary-foreground">
-              {tag}
-            </Badge>
-          ))}
-        </div>
-      </header>
-      <MarkdownView content={note.content_md} />
+      <Card>
+        <CardContent className="p-6 sm:p-9">
+          <header className="mb-8 space-y-4 border-b border-border/80 pb-6">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-primary">
+              KNOWLEDGE NOTE
+            </p>
+            <h1 className="text-2xl font-bold leading-snug tracking-tight sm:text-3xl">
+              {note.title || "无标题"}
+            </h1>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <span className="font-mono">{formatDate(note.updated_at)}</span>
+              {note.tags.map((tag) => (
+                <Badge key={tag} variant="secondary">
+                  #{tag}
+                </Badge>
+              ))}
+            </div>
+          </header>
+          <MarkdownView content={note.content_md} />
+        </CardContent>
+      </Card>
     </motion.article>
   );
 }

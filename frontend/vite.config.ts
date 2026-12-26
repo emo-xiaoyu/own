@@ -69,6 +69,7 @@ export default defineConfig({
     },
   },
   server: {
+    allowedHosts: true,
     proxy: {
       // 开发模式把 API 转发给本地 FastAPI
       "/api": {

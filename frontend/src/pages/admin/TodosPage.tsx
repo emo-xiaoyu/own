@@ -1,16 +1,18 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2 } from "lucide-react";
+import { CheckCircle2, Circle, ListTodo, Plus, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { PageHeader } from "@/components/ui/page-header";
 import { Select } from "@/components/ui/select";
 import { api, errMessage, type Todo } from "@/lib/api";
-import { formatDateTime, toLocalInputValue } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-const PRIORITY_LABELS: Record<number, string> = { 0: "低", 1: "中", 2: "高" };
+const PRIORITY_LABELS: Record<number, string> = { 0: "低优", 1: "中优", 2: "高优" };
 type Filter = "all" | "open" | "done";
 
 export function TodosPage() {
@@ -26,7 +28,10 @@ export function TodosPage() {
     queryFn: async () => (await api.get<Todo[]>("/todos")).data,
   });
 
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["todos"] });
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: ["todos"] });
+    queryClient.invalidateQueries({ queryKey: ["workbench-overview"] });
+  };
 
   const addMutation = useMutation({
     mutationFn: async () =>
@@ -45,8 +50,7 @@ export function TodosPage() {
   });
 
   const toggleMutation = useMutation({
-    mutationFn: (todo: Todo) =>
-      api.put<Todo>(`/todos/${todo.id}`, { done: !todo.done }),
+    mutationFn: (todo: Todo) => api.put<Todo>(`/todos/${todo.id}`, { done: !todo.done }),
     onSuccess: invalidate,
   });
 
@@ -59,64 +63,81 @@ export function TodosPage() {
     if (newTitle.trim()) addMutation.mutate();
   };
 
-  const visible = (todos ?? []).filter((t) =>
+  const allTodos = todos ?? [];
+  const openCount = allTodos.filter((t) => !t.done).length;
+  const doneCount = allTodos.length - openCount;
+  const visible = allTodos.filter((t) =>
     filter === "all" ? true : filter === "open" ? !t.done : t.done,
   );
 
   return (
     <div className="space-y-6">
-      <h1 className="font-display text-2xl font-bold tracking-wide">农事历 · 待办</h1>
+      <PageHeader
+        eyebrow="EXECUTION · TASKS"
+        title="任务待办"
+        description="聚焦近期个人行动清单，支持三级优先级与截止时间提醒（开启自动化后每日晨报会自动推送临期事项）。"
+        icon={ListTodo}
+        actions={
+          <div className="flex items-center gap-1.5">
+            <Badge variant="warning">待处理 {openCount}</Badge>
+            <Badge variant="success">已完成 {doneCount}</Badge>
+          </div>
+        }
+      />
 
-      {/* 新增 */}
-      <div className="flex flex-wrap items-center gap-2">
-        <Input
-          value={newTitle}
-          onChange={(e) => setNewTitle(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && onAdd()}
-          placeholder="要做什么？回车快速添加"
-          className="min-w-48 flex-1"
-        />
-        <Select
-          value={newPriority}
-          onChange={(e) => setNewPriority(Number(e.target.value))}
-          className="w-20"
-          aria-label="优先级"
-        >
-          <option value={0}>低</option>
-          <option value={1}>中</option>
-          <option value={2}>高</option>
-        </Select>
-        <Input
-          type="datetime-local"
-          value={newDue}
-          onChange={(e) => setNewDue(e.target.value)}
-          className="w-56"
-          aria-label="截止时间"
-        />
-        <Button onClick={onAdd} disabled={addMutation.isPending || !newTitle.trim()}>
-          <Plus size={16} />
-          添加
-        </Button>
-      </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {/* 快速新增栏 */}
+      <Card>
+        <CardContent className="flex flex-wrap items-center gap-2.5 p-4">
+          <Input
+            value={newTitle}
+            onChange={(e) => setNewTitle(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && onAdd()}
+            placeholder="输入待办事项，按回车快速添加…"
+            className="min-w-52 flex-1"
+          />
+          <Select
+            value={newPriority}
+            onChange={(e) => setNewPriority(Number(e.target.value))}
+            className="w-24"
+            aria-label="优先级"
+          >
+            <option value={0}>⚪ 低优</option>
+            <option value={1}>🟡 中优</option>
+            <option value={2}>🔴 高优</option>
+          </Select>
+          <Input
+            type="datetime-local"
+            value={newDue}
+            onChange={(e) => setNewDue(e.target.value)}
+            className="w-56"
+            aria-label="截止时间"
+          />
+          <Button onClick={onAdd} disabled={addMutation.isPending || !newTitle.trim()}>
+            <Plus size={15} />
+            添加待办
+          </Button>
+        </CardContent>
+      </Card>
+      {error && <p className="text-xs text-destructive">{error}</p>}
 
-      {/* 过滤 */}
-      <div className="flex gap-1">
+      {/* 分段筛选 */}
+      <div className="inline-flex rounded-xl border border-border bg-card p-1">
         {(
           [
-            ["all", "全部"],
-            ["open", "未完成"],
-            ["done", "已完成"],
+            ["all", `全部 (${allTodos.length})`],
+            ["open", `未完成 (${openCount})`],
+            ["done", `已完成 (${doneCount})`],
           ] as const
         ).map(([key, label]) => (
           <button
             key={key}
+            type="button"
             onClick={() => setFilter(key)}
             className={cn(
-              "rounded-md px-3 py-1.5 text-sm transition-colors",
+              "rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors",
               filter === key
-                ? "bg-primary/10 font-medium text-primary"
-                : "text-muted-foreground hover:bg-accent",
+                ? "bg-primary text-primary-foreground shadow-2xs"
+                : "text-muted-foreground hover:text-foreground",
             )}
           >
             {label}
@@ -124,37 +145,49 @@ export function TodosPage() {
         ))}
       </div>
 
-      {/* 列表 */}
+      {/* 待办列表 */}
       {isLoading ? (
-        <p className="text-sm text-muted-foreground">加载中…</p>
+        <p className="py-10 text-center text-xs text-muted-foreground">加载中…</p>
       ) : !visible.length ? (
-        <p className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
-          这里空空如也
-        </p>
+        <div className="rounded-2xl border border-dashed border-border bg-card/50 p-12 text-center text-sm text-muted-foreground">
+          当前筛选下没有待办事项 ✨
+        </div>
       ) : (
         <ul className="space-y-2">
           {visible.map((todo) => (
             <li
               key={todo.id}
-              className="flex items-center gap-3 rounded-lg border bg-card px-4 py-3"
+              className="group flex items-center gap-3 rounded-2xl border border-border/90 bg-card px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:border-primary/35"
             >
-              <input
-                type="checkbox"
-                checked={todo.done}
-                onChange={() => toggleMutation.mutate(todo)}
-                className="h-4 w-4 shrink-0 accent-[var(--primary)]"
+              <button
+                type="button"
+                onClick={() => toggleMutation.mutate(todo)}
+                className="shrink-0 text-muted-foreground transition-colors hover:text-primary"
                 aria-label={todo.done ? "标记为未完成" : "标记为完成"}
-              />
+              >
+                {todo.done ? (
+                  <CheckCircle2 size={18} className="text-emerald-500" />
+                ) : (
+                  <Circle size={18} />
+                )}
+              </button>
               <div className="min-w-0 flex-1">
-                <p className={cn("truncate text-sm", todo.done && "text-muted-foreground line-through")}>
+                <p
+                  className={cn(
+                    "truncate text-sm font-medium",
+                    todo.done && "text-muted-foreground line-through",
+                  )}
+                >
                   {todo.title}
                 </p>
                 {todo.due_date && (
-                  <p className="text-xs text-muted-foreground">截止 {formatDateTime(todo.due_date)}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    截止 {formatDateTime(todo.due_date)}
+                  </p>
                 )}
               </div>
               {todo.priority > 0 && (
-                <Badge variant={todo.priority === 2 ? "destructive" : "secondary"}>
+                <Badge variant={todo.priority === 2 ? "destructive" : "warning"}>
                   {PRIORITY_LABELS[todo.priority]}
                 </Badge>
               )}
@@ -162,13 +195,10 @@ export function TodosPage() {
                 variant="ghost"
                 size="icon"
                 aria-label="删除待办"
-                onClick={() => {
-                  if (window.confirm(`删除待办「${todo.title}」？`)) {
-                    deleteMutation.mutate(todo.id);
-                  }
-                }}
+                onClick={() => deleteMutation.mutate(todo.id)}
+                className="opacity-70 group-hover:opacity-100"
               >
-                <Trash2 size={15} className="text-muted-foreground" />
+                <Trash2 size={14} className="text-muted-foreground hover:text-destructive" />
               </Button>
             </li>
           ))}

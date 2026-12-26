@@ -56,12 +56,15 @@ const TOOL_LABELS: Record<string, string> = {
   dispatch_coding_task: "正在派发编码任务…",
   create_learning_item: "正在加入学习空间…",
   generate_digest: "正在生成复盘总结…",
+  list_recent_emails: "正在查看聚合收件箱…",
+  sync_mailboxes: "正在同步全部邮箱…",
   remember: "正在写入长期记忆…",
   recall_memories: "正在回忆…",
   delete_memory: "正在清理长期记忆…",
 };
 
 const QUICK_PROMPTS = [
+  { label: "📬 查新邮件", text: "查看我所有已接入邮箱的最新未读邮件，并帮我总结重点。" },
   { label: "📝 记灵感", text: "帮我记一条笔记：" },
   { label: "📊 总结今日", text: "帮我总结一下最近的笔记和未完成待办，给出今天的行动建议。" },
   { label: "📋 查待办", text: "列出我目前未完成的待办，并按优先级排序。" },
@@ -101,7 +104,7 @@ function MobileLoginGate() {
     <div className="flex min-h-[100dvh] flex-col justify-center bg-background px-5 py-10 text-foreground">
       <div className="mx-auto w-full max-w-sm rounded-3xl border border-border bg-card p-6 shadow-sm">
         <div className="flex items-center gap-3">
-          <KoraLogo size={42} className="rounded-xl shadow-sm shadow-indigo-500/20" />
+          <KoraLogo size={42} className="rounded-xl shadow-xs" />
           <div>
             <h1 className="text-base font-bold tracking-wide">Kora 手机端</h1>
             <p className="text-xs text-muted-foreground">免安装 H5 指挥台 · 登录验证</p>
@@ -382,7 +385,7 @@ export function MobileBotPage() {
       {/* ================= 顶部极简状态栏 ================= */}
       <header className="flex h-13 shrink-0 items-center justify-between border-b border-border bg-card/90 px-4 backdrop-blur-md">
         <div className="flex items-center gap-2.5">
-          <KoraLogo size={32} className="rounded-lg shadow-sm shadow-indigo-500/20" />
+          <KoraLogo size={32} className="rounded-lg shadow-xs" />
           <div className="leading-tight">
             <div className="flex items-center gap-1.5 text-sm font-bold">
               Kora Bot
@@ -732,18 +735,18 @@ export function MobileBotPage() {
               </div>
             </div>
 
-            {/* 飞书个人 Bot 通道卡片 */}
-            <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/5 p-4">
+            {/* 云端自动化推送与快捷收集卡片 */}
+            <div className="rounded-2xl border border-primary/25 bg-primary/5 p-4">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-foreground">
-                  飞书个人 Bot 通道
+                  飞书 / 企微 / Telegram 主动推送
                 </span>
-                <span className="rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
-                  Phase 3 接入就绪
+                <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  已上线
                 </span>
               </div>
               <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-                将在下一阶段接入飞书开放平台长连接/事件回调与交互审批卡片，实现在飞书里直接 @Bot 管理工作台与远程派发任务。
+                可在「系统与自动化」配置每日/每周定时复盘推送、待办晨报提醒、编码完成通知，并签发 Personal Access Token 接入手机快捷指令。
               </p>
             </div>
 
@@ -763,7 +766,7 @@ export function MobileBotPage() {
               >
                 <span className="flex items-center gap-2.5">
                   <Settings size={16} className="text-primary" />
-                  AI 模型与系统设置
+                  AI 模型与云端自动化设置
                 </span>
                 <span className="text-xs text-muted-foreground">→</span>
               </Link>
@@ -793,10 +796,10 @@ export function MobileBotPage() {
           <div className="space-y-4 p-4">
             <Link
               to="/bag"
-              className="block rounded-2xl border border-amber-500/35 bg-gradient-to-br from-amber-500/15 via-card to-orange-500/10 p-5"
+              className="block rounded-2xl border border-amber-500/30 bg-card p-5 transition-colors hover:border-amber-500/50"
             >
               <div className="flex items-center gap-2.5">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500 text-white shadow-sm">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500 text-white shadow-xs">
                   <Gift size={20} />
                 </span>
                 <div>
@@ -810,10 +813,10 @@ export function MobileBotPage() {
 
             <Link
               to="/dex"
-              className="block rounded-2xl border border-indigo-500/35 bg-gradient-to-br from-indigo-500/15 via-card to-sky-500/10 p-5"
+              className="block rounded-2xl border border-primary/30 bg-card p-5 transition-colors hover:border-primary/50"
             >
               <div className="flex items-center gap-2.5">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500 text-white shadow-sm">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs">
                   <BookOpen size={20} />
                 </span>
                 <div>

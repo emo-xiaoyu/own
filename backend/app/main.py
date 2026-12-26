@@ -15,6 +15,7 @@ from app.api import (
     garden,
     knowledge,
     learning,
+    mail,
     media,
     notes,
     posts,
@@ -83,6 +84,7 @@ for router in (
     workbench.router,
     automation.router,
     vault.router,
+    mail.router,
 ):
     app.include_router(router, prefix="/api")
 

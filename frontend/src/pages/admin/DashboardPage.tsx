@@ -12,8 +12,10 @@ import {
   Code2,
   FolderKanban,
   GraduationCap,
+  LayoutDashboard,
   ListTodo,
   Loader2,
+  Mail,
   NotebookPen,
   Search,
   Send,
@@ -29,6 +31,7 @@ import { MarkdownView } from "@/components/MarkdownView";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import {
   api,
   deleteMemory,
@@ -108,7 +111,7 @@ const CAPTURE_OPTIONS: Array<{ id: QuickCaptureKind; label: string; placeholder:
 ];
 
 const CODING_STATUS_BADGE: Record<string, { label: string; cls: string }> = {
-  running: { label: "运行中", cls: "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300" },
+  running: { label: "运行中", cls: "bg-sky-500/15 text-sky-700 dark:text-sky-300" },
   queued: { label: "队列中", cls: "bg-amber-500/15 text-amber-700 dark:text-amber-300" },
   done: { label: "已完成", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
   failed: { label: "失败", cls: "bg-destructive/15 text-destructive" },
@@ -197,46 +200,43 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* 顶部标题与快捷操作 */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold tracking-[0.3em] text-primary">
-            KORA OS · CLOUD WORKBENCH
-          </p>
-          <h1 className="font-display mt-1 text-2xl font-bold tracking-wide">云端工作台总览</h1>
-          <p className="mt-0.5 text-xs text-muted-foreground">{today}</p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => openCommandPalette("search")}
-            className="gap-1.5"
-          >
-            <Search size={14} />
-            全局搜索
-            <kbd className="ml-1 rounded border border-border bg-muted px-1 py-0.5 font-mono text-[10px]">
-              ⌘K
-            </kbd>
-          </Button>
-          <Link to="/admin/chat">
-            <Button variant="outline" size="sm" className="gap-1.5">
-              <Bot size={14} />
-              Bot 指挥台
+      <PageHeader
+        eyebrow="CORE · COMMAND CENTER"
+        title="云端工作台总览"
+        description={`${today} · 统一聚合项目推进、编码 Agent、知识沉淀与长期记忆态势。`}
+        icon={LayoutDashboard}
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => openCommandPalette("search")}
+              className="gap-1.5"
+            >
+              <Search size={14} />
+              全局搜索
+              <kbd className="ml-1 rounded border border-border bg-muted px-1 py-0.5 font-mono text-[10px]">
+                ⌘K
+              </kbd>
             </Button>
-          </Link>
-          <Link to="/admin/coding">
-            <Button size="sm" className="gap-1.5">
-              <Code2 size={14} />
-              编码 Agent
-            </Button>
-          </Link>
-        </div>
-      </div>
+            <Link to="/admin/chat">
+              <Button variant="outline" size="sm" className="gap-1.5">
+                <Bot size={14} />
+                Bot 指挥台
+              </Button>
+            </Link>
+            <Link to="/admin/coding">
+              <Button size="sm" className="gap-1.5">
+                <Code2 size={14} />
+                编码 Agent
+              </Button>
+            </Link>
+          </>
+        }
+      />
 
       {/* 云端速记收件箱 */}
-      <Card className="border-primary/20 bg-card/80">
+      <Card>
         <CardContent className="space-y-3 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -268,7 +268,7 @@ export function DashboardPage() {
               value={captureText}
               onChange={(e) => setCaptureText(e.target.value)}
               placeholder={activeOption.placeholder}
-              className="flex-1 rounded-xl border border-input bg-background px-3.5 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+              className="flex-1 rounded-xl border border-input bg-background px-3.5 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
             />
             <Button
               type="submit"
@@ -301,7 +301,7 @@ export function DashboardPage() {
           hint={counts ? `${counts.project_tasks_open} 项待推进` : undefined}
           icon={FolderKanban}
           to="/admin/projects"
-          accent="bg-indigo-500/12 text-indigo-600 dark:text-indigo-300"
+          accent="bg-primary/12 text-primary"
         />
         <StatTile
           label="待办事项"
@@ -317,7 +317,7 @@ export function DashboardPage() {
           hint={counts ? `运行/队列 · 共 ${counts.coding_total}` : undefined}
           icon={Code2}
           to="/admin/coding"
-          accent="bg-cyan-500/12 text-cyan-600 dark:text-cyan-300"
+          accent="bg-sky-500/12 text-sky-600 dark:text-sky-300"
         />
         <StatTile
           label="待复习闪卡"
@@ -325,7 +325,7 @@ export function DashboardPage() {
           hint={counts ? `${counts.learning_total} 个学习主题` : undefined}
           icon={GraduationCap}
           to="/admin/learning"
-          accent="bg-violet-500/12 text-violet-600 dark:text-violet-300"
+          accent="bg-teal-500/12 text-teal-600 dark:text-teal-300"
         />
         <StatTile
           label="笔记知识库"
@@ -341,7 +341,7 @@ export function DashboardPage() {
           hint={counts ? `文章 ${counts.posts_published} 发布 / ${counts.posts_draft} 草稿` : undefined}
           icon={Sparkles}
           to="/admin/digests"
-          accent="bg-rose-500/12 text-rose-600 dark:text-rose-300"
+          accent="bg-cyan-500/12 text-cyan-600 dark:text-cyan-300"
         />
       </div>
 
@@ -400,7 +400,7 @@ export function DashboardPage() {
           <Card>
             <CardHeader className="flex-row items-center justify-between pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
-                <FolderKanban size={17} className="text-indigo-500" />
+                <FolderKanban size={17} className="text-primary" />
                 活跃项目
               </CardTitle>
               <Link to="/admin/projects" className="text-xs text-primary hover:underline">
@@ -424,7 +424,7 @@ export function DashboardPage() {
                         <div className="flex min-w-0 items-center gap-2">
                           <span
                             className="h-2.5 w-2.5 shrink-0 rounded-full"
-                            style={{ backgroundColor: p.color || "#6366f1" }}
+                            style={{ backgroundColor: p.color || "#2563eb" }}
                           />
                           <span className="truncate text-sm font-semibold">{p.name}</span>
                         </div>
@@ -435,7 +435,7 @@ export function DashboardPage() {
                       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
                         <div
                           className="h-full rounded-full transition-all"
-                          style={{ width: `${p.progress}%`, backgroundColor: p.color || "#6366f1" }}
+                          style={{ width: `${p.progress}%`, backgroundColor: p.color || "#2563eb" }}
                         />
                       </div>
                       {p.repo_path && (
@@ -454,7 +454,7 @@ export function DashboardPage() {
           <Card>
             <CardHeader className="flex-row items-center justify-between pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
-                <Code2 size={17} className="text-cyan-500" />
+                <Code2 size={17} className="text-sky-500" />
                 云端编码 Agent
               </CardTitle>
               <Link to="/admin/coding" className="text-xs text-primary hover:underline">
@@ -500,13 +500,66 @@ export function DashboardPage() {
           </Card>
         </div>
 
-        {/* 右栏：沉淀、学习与长期记忆 */}
+        {/* 右栏：邮箱动态、沉淀、学习与长期记忆 */}
         <div className="space-y-6 lg:col-span-5">
+          {/* 统一邮箱收件箱动态 */}
+          <Card>
+            <CardHeader className="flex-row items-center justify-between pb-3">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Mail size={17} className="text-primary" />
+                聚合邮箱收件箱
+                {(overview?.counts.mail_unread ?? 0) > 0 && (
+                  <Badge className="bg-primary/15 text-[11px] text-primary">
+                    {overview?.counts.mail_unread} 未读
+                  </Badge>
+                )}
+              </CardTitle>
+              <Link to="/admin/mail" className="text-xs text-primary hover:underline">
+                进入邮箱中心
+              </Link>
+            </CardHeader>
+            <CardContent>
+              {!overview?.recent_mails?.length ? (
+                <div className="flex items-center justify-between rounded-xl border border-dashed border-border px-3.5 py-3 text-xs text-muted-foreground">
+                  <span>支持统一接入 Gmail · QQ · 网易 163 · Outlook</span>
+                  <Link to="/admin/mail" className="font-medium text-primary hover:underline">
+                    去接入 →
+                  </Link>
+                </div>
+              ) : (
+                <ul className="divide-y divide-border/75">
+                  {overview.recent_mails.slice(0, 4).map((m) => (
+                    <li key={m.id} className="py-2">
+                      <Link to="/admin/mail" className="group block">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="flex min-w-0 items-center gap-1.5 truncate text-xs font-medium text-foreground group-hover:text-primary">
+                            {!m.is_read && (
+                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+                            )}
+                            <span className="truncate">{m.subject}</span>
+                          </span>
+                          <span className="shrink-0 text-[10px] text-muted-foreground">
+                            {m.sender_name || m.sender_email}
+                          </span>
+                        </div>
+                        {m.snippet && (
+                          <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                            {m.snippet}
+                          </p>
+                        )}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+
           {/* 最新复盘 */}
           <Card>
             <CardHeader className="flex-row items-center justify-between pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
-                <Sparkles size={17} className="text-rose-500" />
+                <Sparkles size={17} className="text-primary" />
                 最新复盘
               </CardTitle>
               <div className="flex items-center gap-2">
@@ -548,7 +601,7 @@ export function DashboardPage() {
           <Card>
             <CardHeader className="flex-row items-center justify-between pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
-                <GraduationCap size={17} className="text-violet-500" />
+                <GraduationCap size={17} className="text-teal-500" />
                 学习空间
               </CardTitle>
               <Link to="/admin/learning" className="text-xs text-primary hover:underline">
@@ -570,7 +623,7 @@ export function DashboardPage() {
                       </div>
                       <div className="h-1.5 overflow-hidden rounded-full bg-muted">
                         <div
-                          className="h-full rounded-full bg-violet-500 transition-all"
+                          className="h-full rounded-full bg-teal-500 transition-all"
                           style={{ width: `${item.mastery}%` }}
                         />
                       </div>

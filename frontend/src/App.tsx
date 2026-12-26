@@ -29,6 +29,7 @@ import { CodingAgentPage } from "@/pages/admin/CodingAgentPage";
 import { DashboardPage } from "@/pages/admin/DashboardPage";
 import { DigestsPage } from "@/pages/admin/DigestsPage";
 import { LearningPage } from "@/pages/admin/LearningPage";
+import { MailPage } from "@/pages/admin/MailPage";
 import { MediaStudioPage } from "@/pages/admin/MediaStudioPage";
 import { NotesPage } from "@/pages/admin/NotesPage";
 import { PostsPage } from "@/pages/admin/PostsPage";
@@ -102,6 +103,7 @@ export default function App() {
                 <Route path="/admin/learning" element={<LearningPage />} />
                 <Route path="/admin/media" element={<MediaStudioPage />} />
                 <Route path="/admin/coding" element={<CodingAgentPage />} />
+                <Route path="/admin/mail" element={<MailPage />} />
                 <Route path="/admin/vault" element={<VaultPage />} />
                 <Route path="/admin/posts" element={<PostsPage />} />
                 <Route path="/admin/chat" element={<ChatPage />} />

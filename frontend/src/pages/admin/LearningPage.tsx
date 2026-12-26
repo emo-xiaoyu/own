@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { MarkdownView } from "@/components/MarkdownView";
+import { PageHeader } from "@/components/ui/page-header";
 import { api, errMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -135,31 +136,28 @@ export function LearningPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-          <GraduationCap size={23} className="text-primary" />
-          学习空间 · AI 拆解与闪卡
-        </h1>
-        <p className="mt-1 text-xs text-muted-foreground">
-          输入任何想学的新主题或粘贴一篇文章/文档 URL，Kora 会自动拆解学习路线并生成可翻转的自测记忆闪卡。
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="KNOWLEDGE · SPACED REPETITION"
+        title="学习空间"
+        description="输入任何想学的新主题或粘贴文章 URL，Kora 自动拆解结构化路线、生成间隔重复记忆闪卡，并支持一键沉淀入 RAG。"
+        icon={GraduationCap}
+      />
 
       {/* 输入主题或 URL */}
       <form
         onSubmit={onAnalyze}
-        className="flex flex-wrap gap-2.5 rounded-2xl border border-border bg-card p-4 shadow-2xs"
+        className="flex flex-wrap gap-2.5 rounded-2xl border border-border/90 bg-card p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
       >
         <input
           value={topicInput}
           onChange={(e) => setTopicInput(e.target.value)}
           placeholder="输入新主题（例如：LangGraph 多 Agent 状态机）或粘贴文章链接 https://…"
-          className="min-w-[240px] flex-1 rounded-xl border border-input bg-background px-4 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+          className="min-w-[240px] flex-1 rounded-xl border border-input bg-background px-4 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
         />
         <button
           type="submit"
           disabled={analyze.isPending || !topicInput.trim()}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2.5 text-xs font-semibold text-primary-foreground shadow-sm shadow-primary/20 hover:opacity-90 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground shadow-xs shadow-primary/15 hover:brightness-105 disabled:opacity-50"
         >
           {analyze.isPending ? (
             <>
@@ -196,7 +194,7 @@ export function LearningPage() {
                   className={cn(
                     "w-full rounded-2xl border p-4 text-left transition-all",
                     active
-                      ? "border-primary bg-primary/5 shadow-xs"
+                      ? "border-primary bg-primary/6 shadow-2xs"
                       : "border-border bg-card hover:border-primary/30",
                   )}
                 >
@@ -206,8 +204,8 @@ export function LearningPage() {
                       className={cn(
                         "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold",
                         item.mastery === 100
-                          ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                          : "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400",
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          : "bg-primary/12 text-primary",
                       )}
                     >
                       {item.mastery}%
@@ -375,7 +373,7 @@ export function LearningPage() {
                               onClick={() =>
                                 reviewCard.mutate({ id: current.id, card_index: idx, rating: "good" })
                               }
-                              className="rounded-md bg-indigo-500/10 px-2 py-0.5 text-[10px] font-medium text-indigo-600 hover:bg-indigo-500/20 dark:text-indigo-300"
+                              className="rounded-md bg-primary/12 px-2 py-0.5 text-[10px] font-medium text-primary hover:bg-primary/20"
                             >
                               记住了
                             </button>

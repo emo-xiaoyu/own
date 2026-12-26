@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Eye, Globe, Lock, Pin, PinOff, Plus, Save, Search, Trash2 } from "lucide-react";
+import { Eye, Globe, Lock, NotebookPen, Pin, PinOff, Plus, Save, Search, Trash2 } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { MarkdownView } from "@/components/MarkdownView";
 import { TagInput } from "@/components/TagInput";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { PageHeader } from "@/components/ui/page-header";
+import { Textarea } from "@/components/ui/textarea";
 import { api, errMessage, type Note } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -46,16 +49,17 @@ export function NotesPage() {
       (await api.get<Note[]>("/notes", { params: search ? { q: search } : {} })).data,
   });
 
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["notes"] });
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: ["notes"] });
+    queryClient.invalidateQueries({ queryKey: ["workbench-overview"] });
+  };
 
-  // 选中笔记 → 载入编辑区（有未保存修改时不覆盖，避免切换可见性等操作冲掉编辑内容）
   useEffect(() => {
     const note = notes?.find((n) => n.id === selectedId);
     if (note && !dirty) {
       setDraft(toDraft(note));
       setPreview(false);
     }
-    // 列表刷新后选中项被删掉则清空
     if (selectedId !== null && notes && !notes.some((n) => n.id === selectedId)) {
       setSelectedId(null);
       setDraft(EMPTY_DRAFT);
@@ -64,7 +68,6 @@ export function NotesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, notes, dirty]);
 
-  // 切换公开/私人：已保存的笔记立即生效，未保存的随下次保存提交
   const togglePublic = async () => {
     const next = !draft.is_public;
     setDraft((d) => ({ ...d, is_public: next }));
@@ -129,18 +132,23 @@ export function NotesPage() {
   );
 
   return (
-    <div className="flex h-[calc(100vh-7.5rem)] flex-col md:h-[calc(100vh-4.5rem)]">
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="font-display text-2xl font-bold tracking-wide">苗圃 · 笔记</h1>
-        <Button onClick={startNew} size="sm">
-          <Plus size={15} />
-          新建笔记
-        </Button>
-      </div>
+    <div className="flex h-[calc(100vh-8rem)] flex-col gap-4 md:h-[calc(100vh-6rem)]">
+      <PageHeader
+        eyebrow="KNOWLEDGE · RAG NOTES"
+        title="笔记知识库"
+        description="Markdown 双模编辑，保存时自动切片同步 pgvector 向量索引，支持私有沉淀或一键公开分享。"
+        icon={NotebookPen}
+        actions={
+          <Button onClick={startNew} size="sm">
+            <Plus size={14} />
+            新建笔记
+          </Button>
+        }
+      />
 
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 md:grid-cols-[300px_1fr]">
         {/* 左侧列表 */}
-        <div className="flex min-h-0 flex-col gap-2">
+        <Card className="flex min-h-0 flex-col gap-2.5 p-3">
           <div className="relative">
             <Search
               size={14}
@@ -149,37 +157,40 @@ export function NotesPage() {
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="搜索标题 / 内容…"
-              className="pl-8"
+              placeholder="搜索笔记标题或正文…"
+              className="pl-8 text-xs"
             />
           </div>
-          <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
+          <ul className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5">
             {!notes?.length && (
-              <li className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-                {search ? "没有匹配的笔记" : "还没有笔记，点右上角新建"}
+              <li className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+                {search ? "没有匹配的笔记" : "还没有笔记，点击右上角新建"}
               </li>
             )}
             {(notes ?? []).map((note) => (
               <li key={note.id}>
                 <button
+                  type="button"
                   onClick={() => setSelectedId(note.id)}
                   className={cn(
-                    "w-full rounded-lg border px-3 py-2.5 text-left transition-colors",
+                    "w-full rounded-xl border px-3 py-2.5 text-left transition-all",
                     note.id === selectedId
-                      ? "border-primary/50 bg-primary/5"
-                      : "bg-card hover:bg-accent",
+                      ? "border-primary/45 bg-primary/8 shadow-2xs"
+                      : "border-border/70 bg-background/60 hover:border-primary/30 hover:bg-muted/60",
                   )}
                 >
                   <div className="flex items-center gap-1.5">
                     {note.pinned && <Pin size={12} className="shrink-0 text-primary" />}
-                    <span className="truncate text-sm font-medium">
+                    <span className="flex-1 truncate text-sm font-medium">
                       {note.title || "无标题"}
                     </span>
                     {note.is_public && (
-                      <Globe size={12} className="shrink-0 text-jade" aria-label="公开笔记" />
+                      <Badge variant="success" className="px-1.5 py-0 text-[10px]">
+                        公开
+                      </Badge>
                     )}
                   </div>
-                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                  <p className="mt-1 truncate text-[11px] text-muted-foreground">
                     {formatDateTime(note.updated_at)}
                     {note.tags.length ? ` · ${note.tags.join(" / ")}` : ""}
                   </p>
@@ -187,19 +198,19 @@ export function NotesPage() {
               </li>
             ))}
           </ul>
-        </div>
+        </Card>
 
         {/* 右侧编辑区 */}
-        <div className="flex min-h-0 flex-col rounded-xl border bg-card">
-          <div className="flex flex-wrap items-center gap-2 border-b p-3">
+        <Card className="flex min-h-0 flex-col overflow-hidden">
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-border/80 bg-muted/20 px-3.5 py-2.5">
             <Input
               value={draft.title}
               onChange={(e) => {
                 setDraft((d) => ({ ...d, title: e.target.value }));
                 setDirty(true);
               }}
-              placeholder="笔记标题"
-              className="flex-1 border-0 bg-transparent px-1 text-base font-semibold shadow-none focus-visible:outline-none"
+              placeholder="输入笔记标题…"
+              className="flex-1 border-0 bg-transparent px-1.5 text-base font-semibold shadow-none focus:ring-0"
             />
             <Button
               size="sm"
@@ -207,17 +218,21 @@ export function NotesPage() {
               onClick={() => setPreview((p) => !p)}
               aria-label="切换预览"
             >
-              <Eye size={15} />
+              <Eye size={14} />
               {preview ? "编辑" : "预览"}
             </Button>
             <Button
               size="sm"
               variant="ghost"
               onClick={() => void togglePublic()}
-              title={draft.is_public ? "任何人都可以在「笔记」页看到这篇" : "只有登录后的你能看到这篇"}
+              title={draft.is_public ? "公开可见" : "仅自己可见"}
             >
-              {draft.is_public ? <Globe size={15} className="text-jade" /> : <Lock size={15} />}
-              {draft.is_public ? "公开" : "私人"}
+              {draft.is_public ? (
+                <Globe size={14} className="text-emerald-500" />
+              ) : (
+                <Lock size={14} />
+              )}
+              {draft.is_public ? "公开" : "私有"}
             </Button>
             {selected && (
               <>
@@ -227,7 +242,7 @@ export function NotesPage() {
                   onClick={() => togglePin(selected)}
                   aria-label="置顶切换"
                 >
-                  {draft.pinned ? <PinOff size={15} /> : <Pin size={15} />}
+                  {draft.pinned ? <PinOff size={14} /> : <Pin size={14} />}
                   {draft.pinned ? "取消置顶" : "置顶"}
                 </Button>
                 <Button
@@ -238,7 +253,7 @@ export function NotesPage() {
                   }}
                   aria-label="删除笔记"
                 >
-                  <Trash2 size={15} className="text-destructive" />
+                  <Trash2 size={14} className="text-destructive" />
                 </Button>
               </>
             )}
@@ -247,12 +262,12 @@ export function NotesPage() {
               onClick={() => saveMutation.mutate()}
               disabled={!dirty || saveMutation.isPending}
             >
-              <Save size={15} />
+              <Save size={14} />
               {saveMutation.isPending ? "保存中…" : dirty ? "保存" : "已保存"}
             </Button>
           </div>
 
-          <div className="border-b p-3">
+          <div className="border-b border-border/70 px-3.5 py-2">
             <TagInput
               value={draft.tags}
               onChange={(tags) => {
@@ -262,10 +277,10 @@ export function NotesPage() {
             />
           </div>
 
-          {error && <p className="px-4 pt-3 text-sm text-destructive">{error}</p>}
+          {error && <p className="px-4 pt-3 text-xs text-destructive">{error}</p>}
 
           {preview ? (
-            <div className="min-h-0 flex-1 overflow-y-auto p-6">
+            <div className="min-h-0 flex-1 overflow-y-auto p-5">
               <MarkdownView content={draft.content_md} />
             </div>
           ) : (
@@ -275,11 +290,11 @@ export function NotesPage() {
                 setDraft((d) => ({ ...d, content_md: e.target.value }));
                 setDirty(true);
               }}
-              placeholder="用 Markdown 记录…"
-              className="min-h-0 flex-1 resize-none rounded-none border-0 font-mono text-sm shadow-none focus-visible:outline-none"
+              placeholder="使用 Markdown 记录知识、技术方案或会议纪要…"
+              className="min-h-0 flex-1 resize-none rounded-none border-0 bg-transparent p-4 font-mono text-sm focus:ring-0"
             />
           )}
-        </div>
+        </Card>
       </div>
     </div>
   );

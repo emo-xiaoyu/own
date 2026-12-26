@@ -14,6 +14,7 @@ from app.models.chat import ChatSession
 from app.models.coding_task import CodingTask
 from app.models.digest import Digest
 from app.models.learning import LearningItem
+from app.models.mail import MailAccount, MailMessage
 from app.models.memory import AgentMemory
 from app.models.note import Note
 from app.models.post import Post
@@ -123,6 +124,23 @@ async def workbench_overview(
     sessions_count = await db.scalar(select(func.count()).select_from(ChatSession)) or 0
     memories_total = await db.scalar(select(func.count()).select_from(AgentMemory)) or 0
     digests_total = await db.scalar(select(func.count()).select_from(Digest)) or 0
+    mail_accounts_total = await db.scalar(select(func.count()).select_from(MailAccount)) or 0
+    mail_unread_total = (
+        await db.scalar(
+            select(func.count())
+            .select_from(MailMessage)
+            .where(MailMessage.folder == "INBOX", MailMessage.is_read.is_(False))
+        )
+        or 0
+    )
+    recent_mail_rows = (
+        await db.scalars(
+            select(MailMessage)
+            .where(MailMessage.folder == "INBOX")
+            .order_by(MailMessage.received_at.desc())
+            .limit(5)
+        )
+    ).all()
 
     pending_todos = [t for t in todos if not t.done]
     active_projects = [p for p in projects if p.status == "active"]
@@ -185,6 +203,8 @@ async def workbench_overview(
             "sessions": sessions_count,
             "digests": digests_total,
             "memories": memories_total,
+            "mail_accounts": mail_accounts_total,
+            "mail_unread": mail_unread_total,
         },
         "urgent_todos": [
             {
@@ -246,6 +266,19 @@ async def workbench_overview(
             }
             for m in memories[:6]
         ],
+        "recent_mails": [
+            {
+                "id": mm.id,
+                "account_id": mm.account_id,
+                "subject": mm.subject,
+                "sender_name": mm.sender_name,
+                "sender_email": mm.sender_email,
+                "snippet": mm.snippet,
+                "is_read": mm.is_read,
+                "received_at": mm.received_at,
+            }
+            for mm in recent_mail_rows
+        ],
     }
 
 
@@ -259,7 +292,7 @@ async def global_search(
     db: AsyncSession = Depends(get_db),
     _user=Depends(get_current_user),
 ):
-    """跨模块全文检索：覆盖笔记、待办、项目、项目任务、编码会话、学习空间、复盘与博客文章。"""
+    """跨模块全文检索：覆盖笔记、待办、项目、项目任务、编码会话、学习空间、复盘、邮箱与博客文章。"""
     keyword = q.strip()
     if not keyword:
         return []
@@ -267,6 +300,38 @@ async def global_search(
     like = f"%{keyword}%"
     per_bucket = max(4, min(8, limit))
     hits: list[SearchHit] = []
+
+    mails = (
+        await db.scalars(
+            select(MailMessage)
+            .where(
+                or_(
+                    MailMessage.subject.ilike(like),
+                    MailMessage.sender_name.ilike(like),
+                    MailMessage.sender_email.ilike(like),
+                    MailMessage.snippet.ilike(like),
+                    MailMessage.body_text.ilike(like),
+                )
+            )
+            .order_by(MailMessage.received_at.desc())
+            .limit(per_bucket)
+        )
+    ).all()
+    for mm in mails:
+        hits.append(
+            SearchHit(
+                kind="mail",
+                id=mm.id,
+                title=mm.subject or "（无主题邮件）",
+                snippet=_snippet(
+                    f"{mm.sender_name or mm.sender_email} · {mm.snippet or mm.body_text}",
+                    keyword,
+                ),
+                badge="未读邮件" if not mm.is_read else ("已发邮件" if mm.folder == "SENT" else "邮件"),
+                route="/admin/mail",
+                updated_at=mm.received_at,
+            )
+        )
 
     notes = (
         await db.scalars(
@@ -707,6 +772,8 @@ async def export_workbench_backup(
     coding_tasks = (await db.scalars(select(CodingTask).order_by(CodingTask.id))).all()
     memories = (await db.scalars(select(AgentMemory).order_by(AgentMemory.id))).all()
     vault_items = (await db.scalars(select(VaultItem).order_by(VaultItem.id))).all()
+    mail_accounts = (await db.scalars(select(MailAccount).order_by(MailAccount.id))).all()
+    mail_messages = (await db.scalars(select(MailMessage).order_by(MailMessage.id))).all()
 
     now = datetime.now(tz.utc)
     stamp = now.strftime("%Y%m%d-%H%M%S")
@@ -859,6 +926,38 @@ async def export_workbench_backup(
                 "updated_at": _iso(v.updated_at),
             }
             for v in vault_items
+        ],
+        "mail_accounts": [
+            {
+                "id": ma.id,
+                "email_address": ma.email_address,
+                "display_name": ma.display_name,
+                "provider": ma.provider,
+                "auth_type": ma.auth_type,
+                "imap_host": ma.imap_host,
+                "smtp_host": ma.smtp_host,
+                "enabled": ma.enabled,
+                "created_at": _iso(ma.created_at),
+            }
+            for ma in mail_accounts
+        ],
+        "mail_messages": [
+            {
+                "id": mm.id,
+                "account_id": mm.account_id,
+                "folder": mm.folder,
+                "subject": mm.subject,
+                "sender_name": mm.sender_name,
+                "sender_email": mm.sender_email,
+                "recipients": mm.recipients,
+                "snippet": mm.snippet,
+                "body_text": mm.body_text,
+                "is_read": mm.is_read,
+                "is_starred": mm.is_starred,
+                "ai_summary": mm.ai_summary,
+                "received_at": _iso(mm.received_at),
+            }
+            for mm in mail_messages
         ],
     }
 

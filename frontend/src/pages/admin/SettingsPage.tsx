@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Database, Plus, Save, Trash2, Zap } from "lucide-react";
+import { Database, Plus, Save, Settings, Trash2, Zap } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PageHeader } from "@/components/ui/page-header";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -166,11 +167,13 @@ export function SettingsPage() {
     }));
 
   return (
-    <div className="max-w-3xl space-y-6">
-      <div>
-        <p className="text-xs font-semibold tracking-[0.28em] text-primary">SYSTEM & AUTOMATION</p>
-        <h1 className="font-display mt-1 text-2xl font-bold tracking-wide">系统、自动化与 Bot 设置</h1>
-      </div>
+    <div className="max-w-4xl space-y-6">
+      <PageHeader
+        eyebrow="STUDIO · SYSTEM & AUTOMATION"
+        title="系统、自动化与 Bot 设置"
+        description="统一维护公开主页资料、大模型与知识库向量参数、24×7 定时复盘推送、Personal Access Token 及全量数据备份。"
+        icon={Settings}
+      />
 
       <Card>
         <CardHeader>

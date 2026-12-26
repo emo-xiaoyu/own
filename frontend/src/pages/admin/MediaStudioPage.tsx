@@ -12,6 +12,7 @@ import {
   Upload,
 } from "lucide-react";
 
+import { PageHeader } from "@/components/ui/page-header";
 import { api, errMessage, withAuthToken } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -141,46 +142,48 @@ export function MediaStudioPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-            <Sparkles size={22} className="text-fuchsia-500" />
-            创作画室 · 文生图 & 视频剪辑 Agent
-          </h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            对接 OpenAI 兼容生图模型（Flux / DALL·E / CogView）与 FFmpeg 自动化视频裁剪、变速、转 GIF、提音频。
-          </p>
-        </div>
-
-        <div className="flex gap-1.5 rounded-xl bg-muted p-1">
-          <button
-            onClick={() => {
-              setMode("image");
-              setError("");
-            }}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors",
-              mode === "image" ? "bg-card text-foreground shadow-xs" : "text-muted-foreground",
-            )}
-          >
-            <ImageIcon size={14} />
-            AI 文生图
-          </button>
-          <button
-            onClick={() => {
-              setMode("video");
-              setError("");
-            }}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors",
-              mode === "video" ? "bg-card text-foreground shadow-xs" : "text-muted-foreground",
-            )}
-          >
-            <Film size={14} />
-            FFmpeg 视频剪辑
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="STUDIO · MULTIMODAL"
+        title="创作画室"
+        description="对接 OpenAI 兼容生图模型（Flux / DALL·E / CogView）与 FFmpeg 自动化视频裁剪、变速、转 GIF、提取音频。"
+        icon={Film}
+        actions={
+          <div className="inline-flex rounded-xl border border-border bg-card p-1">
+            <button
+              type="button"
+              onClick={() => {
+                setMode("image");
+                setError("");
+              }}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
+                mode === "image"
+                  ? "bg-primary text-primary-foreground shadow-2xs"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <ImageIcon size={13} />
+              AI 文生图
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode("video");
+                setError("");
+              }}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
+                mode === "video"
+                  ? "bg-primary text-primary-foreground shadow-2xs"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Film size={13} />
+              FFmpeg 剪辑
+            </button>
+          </div>
+        }
+      />
 
       {error && (
         <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-xs text-destructive">

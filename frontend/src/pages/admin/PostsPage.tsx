@@ -1,16 +1,18 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Eye, Pencil, Plus, Save, Trash2 } from "lucide-react";
+import { ArrowLeft, Eye, FileText, Pencil, Plus, Save, Trash2 } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { MarkdownView } from "@/components/MarkdownView";
 import { TagInput } from "@/components/TagInput";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { PageHeader } from "@/components/ui/page-header";
+import { Select } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { api, errMessage, type Post } from "@/lib/api";
 import { grantFruits } from "@/lib/blindbag/collection";
 import { formatDate } from "@/lib/format";
@@ -48,7 +50,7 @@ function PostEditor({
   postId,
   onBack,
 }: {
-  postId: number | null; // null = 新建
+  postId: number | null;
   onBack: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -63,13 +65,15 @@ function PostEditor({
   const [preview, setPreview] = useState(false);
   const [error, setError] = useState("");
 
-  // 从列表加载到编辑器（列表数据晚到时补载）
   if (post && loadedFor !== post.id) {
     setDraft(toDraft(post));
     setLoadedFor(post.id);
   }
 
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["posts"] });
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: ["posts"] });
+    queryClient.invalidateQueries({ queryKey: ["workbench-overview"] });
+  };
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -88,7 +92,6 @@ function PostEditor({
     },
     onSuccess: () => {
       setError("");
-      // 发帖联动：新建一篇奖励 3 颗园果（编辑不算，防止刷果）
       if (postId === null) grantFruits(3, "发帖奖励");
       invalidate();
       onBack();
@@ -108,104 +111,106 @@ function PostEditor({
     setDraft((d) => ({ ...d, [key]: value }));
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <Button variant="ghost" size="sm" onClick={onBack}>
-          <ArrowLeft size={15} />
-          返回列表
-        </Button>
-        <div className="flex items-center gap-2">
-          {postId !== null && (
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="STUDIO · POST EDITOR"
+        title={postId === null ? "撰写新文章" : "编辑文章"}
+        icon={FileText}
+        actions={
+          <>
+            <Button variant="outline" size="sm" onClick={onBack}>
+              <ArrowLeft size={14} />
+              返回列表
+            </Button>
+            {postId !== null && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  if (window.confirm("确认删除这篇文章？")) deleteMutation.mutate();
+                }}
+              >
+                <Trash2 size={14} className="text-destructive" />
+                删除
+              </Button>
+            )}
+            <Button variant="outline" size="sm" onClick={() => setPreview((p) => !p)}>
+              <Eye size={14} />
+              {preview ? "返回编辑" : "Markdown 预览"}
+            </Button>
             <Button
-              variant="ghost"
               size="sm"
-              onClick={() => {
-                if (window.confirm("删除这篇文章？")) deleteMutation.mutate();
-              }}
+              onClick={() => saveMutation.mutate()}
+              disabled={!draft.title.trim() || saveMutation.isPending}
             >
-              <Trash2 size={15} className="text-destructive" />
-              删除
+              <Save size={14} />
+              {saveMutation.isPending ? "保存中…" : "保存文章"}
             </Button>
-          )}
-          <Button
-            size="sm"
-            onClick={() => saveMutation.mutate()}
-            disabled={!draft.title.trim() || saveMutation.isPending}
-          >
-            <Save size={15} />
-            {saveMutation.isPending ? "保存中…" : "保存"}
-          </Button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_260px]">
-        {/* 左：主编辑区 */}
-        <div className="space-y-4">
-          <Input
-            value={draft.title}
-            onChange={(e) => set("title", e.target.value)}
-            placeholder="文章标题"
-            className="text-base font-semibold"
-          />
-          <div className="space-y-1.5">
-            <Label htmlFor="summary">摘要</Label>
-            <Textarea
-              id="summary"
-              value={draft.summary}
-              onChange={(e) => set("summary", e.target.value)}
-              rows={2}
-              placeholder="显示在列表页的简短介绍"
-            />
-          </div>
-          <div className="flex items-center justify-between">
-            <Label>正文（Markdown）</Label>
-            <Button variant="ghost" size="sm" onClick={() => setPreview((p) => !p)}>
-              <Eye size={15} />
-              {preview ? "编辑" : "预览"}
-            </Button>
-          </div>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_290px]">
+        <Card className="overflow-hidden">
           {preview ? (
-            <div className="min-h-72 rounded-lg border p-5">
+            <CardContent className="min-h-[460px] p-6">
+              <h2 className="mb-4 text-2xl font-bold tracking-tight">{draft.title || "（无标题）"}</h2>
               <MarkdownView content={draft.content_md} />
-            </div>
+            </CardContent>
           ) : (
-            <Textarea
-              value={draft.content_md}
-              onChange={(e) => set("content_md", e.target.value)}
-              placeholder="## 开始写作…"
-              className="min-h-72 font-mono text-sm"
-            />
+            <CardContent className="space-y-3 p-5">
+              <Input
+                value={draft.title}
+                onChange={(e) => set("title", e.target.value)}
+                placeholder="输入文章标题…"
+                className="text-base font-semibold"
+              />
+              <Textarea
+                value={draft.summary}
+                onChange={(e) => set("summary", e.target.value)}
+                placeholder="摘要（展示在首页与文章卡片列表，可选）"
+                rows={2}
+              />
+              <Textarea
+                value={draft.content_md}
+                onChange={(e) => set("content_md", e.target.value)}
+                placeholder="使用 Markdown 撰写正文…"
+                rows={18}
+                className="font-mono text-sm"
+              />
+            </CardContent>
           )}
-        </div>
+        </Card>
 
-        {/* 右：属性区 */}
-        <div className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="status">状态</Label>
-            <Select
-              id="status"
-              value={draft.status}
-              onChange={(e) => set("status", e.target.value as PostDraft["status"])}
-            >
-              <option value="draft">草稿</option>
-              <option value="published">发布</option>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="slug">URL 别名（slug）</Label>
-            <Input
-              id="slug"
-              value={draft.slug}
-              onChange={(e) => set("slug", e.target.value)}
-              placeholder="留空则按标题自动生成"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label>标签</Label>
-            <TagInput value={draft.tags} onChange={(tags) => set("tags", tags)} />
-          </div>
-          {error && <p className="text-sm text-destructive">{error}</p>}
-        </div>
+        <Card className="h-fit">
+          <CardContent className="space-y-4 p-5">
+            <div className="space-y-1.5">
+              <Label htmlFor="status">发布状态</Label>
+              <Select
+                id="status"
+                value={draft.status}
+                onChange={(e) => set("status", e.target.value as "draft" | "published")}
+              >
+                <option value="draft">草稿（仅工作台可见）</option>
+                <option value="published">已发布（公开门户可见 & 纳入 RAG）</option>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="slug">URL 别名（slug）</Label>
+              <Input
+                id="slug"
+                value={draft.slug}
+                onChange={(e) => set("slug", e.target.value)}
+                placeholder="留空则按标题自动生成"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>文章标签</Label>
+              <TagInput value={draft.tags} onChange={(tags) => set("tags", tags)} />
+            </div>
+            {error && <p className="text-xs text-destructive">{error}</p>}
+          </CardContent>
+        </Card>
       </div>
     </div>
   );
@@ -233,36 +238,41 @@ export function PostsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="font-display text-2xl font-bold tracking-wide">标本馆 · 博客</h1>
-        <Button size="sm" onClick={() => setEditing({ mode: "new" })}>
-          <Plus size={15} />
-          写新文章
-        </Button>
-      </div>
+      <PageHeader
+        eyebrow="STUDIO · PUBLISHING"
+        title="文章发布"
+        description="撰写长文思考与项目总结，发布后自动展示在公开个人门户并同步纳入个人 RAG 知识库。"
+        icon={FileText}
+        actions={
+          <Button size="sm" onClick={() => setEditing({ mode: "new" })}>
+            <Plus size={14} />
+            写新文章
+          </Button>
+        }
+      />
 
       {isLoading ? (
-        <p className="text-sm text-muted-foreground">加载中…</p>
+        <p className="py-10 text-center text-xs text-muted-foreground">加载中…</p>
       ) : !posts?.length ? (
-        <p className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
-          还没有文章，点右上角开始写作
-        </p>
+        <div className="rounded-2xl border border-dashed border-border bg-card/50 p-12 text-center text-sm text-muted-foreground">
+          还没有文章，点击右上角开始写作
+        </div>
       ) : (
-        <ul className="space-y-2">
+        <ul className="space-y-2.5">
           {posts.map((post) => (
             <li
               key={post.id}
-              className="flex items-center gap-3 rounded-lg border bg-card px-4 py-3"
+              className="flex items-center gap-3 rounded-2xl border border-border/90 bg-card px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:border-primary/35"
             >
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="truncate font-medium">{post.title}</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="truncate text-sm font-semibold">{post.title}</span>
                   <Badge variant={post.status === "published" ? "success" : "secondary"}>
                     {post.status === "published" ? "已发布" : "草稿"}
                   </Badge>
                 </div>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  /blog/{post.slug} ·{" "}
+                <p className="mt-1 text-xs text-muted-foreground">
+                  <span className="font-mono">/blog/{post.slug}</span> ·{" "}
                   {formatDate(post.published_at ?? post.created_at)}
                   {post.tags.length ? ` · ${post.tags.join(" / ")}` : ""}
                 </p>
@@ -271,20 +281,20 @@ export function PostsPage() {
                 <Link
                   to={`/blog/${post.slug}`}
                   target="_blank"
-                  className="text-muted-foreground transition-colors hover:text-primary"
+                  className="rounded-xl p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-primary"
                   aria-label="查看文章"
-                  title="查看文章"
+                  title="查看公开文章"
                 >
-                  <Eye size={16} />
+                  <Eye size={15} />
                 </Link>
               )}
               <Button
-                variant="ghost"
-                size="icon"
-                aria-label="编辑文章"
+                variant="outline"
+                size="sm"
                 onClick={() => setEditing({ mode: "edit", id: post.id })}
               >
-                <Pencil size={16} />
+                <Pencil size={13} />
+                编辑
               </Button>
             </li>
           ))}

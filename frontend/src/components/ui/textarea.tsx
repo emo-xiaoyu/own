@@ -9,9 +9,9 @@ export function Textarea({
   return (
     <textarea
       className={cn(
-        "flex min-h-16 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm transition-colors",
-        "placeholder:text-muted-foreground",
-        "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
+        "flex min-h-20 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm transition-all",
+        "placeholder:text-muted-foreground/80",
+        "focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15",
         "disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}

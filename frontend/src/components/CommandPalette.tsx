@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   ListTodo,
   Loader2,
+  Mail,
   NotebookPen,
   PlusCircle,
   Search,
@@ -51,6 +52,7 @@ interface NavAction {
 
 const NAV_ACTIONS: NavAction[] = [
   { id: "nav-overview", label: "总览 · Command Center", hint: "Overview", route: "/admin", keywords: "dashboard overview 总览 首页", icon: LayoutDashboard },
+  { id: "nav-mail", label: "邮箱中心 · 聚合收件箱", hint: "Mail", route: "/admin/mail", keywords: "mail email inbox gmail qq 163 outlook 邮箱 邮件 收件箱", icon: Mail },
   { id: "nav-chat", label: "Bot 指挥台", hint: "Agents", route: "/admin/chat", keywords: "bot chat ai 对话 助手", icon: Bot },
   { id: "nav-projects", label: "项目管理看板", hint: "Kanban", route: "/admin/projects", keywords: "project kanban 项目 看板", icon: FolderKanban },
   { id: "nav-coding", label: "编码 Agent", hint: "Code", route: "/admin/coding", keywords: "code claude git pr 编码 开发", icon: Code2 },
@@ -75,6 +77,7 @@ const HIT_ICONS: Record<SearchHit["kind"], LucideIcon> = {
   digest: Sparkles,
   post: FileText,
   vault: HardDrive,
+  mail: Mail,
 };
 
 const CAPTURE_KINDS: Array<{ id: QuickCaptureKind; label: string; placeholder: string; icon: LucideIcon }> = [

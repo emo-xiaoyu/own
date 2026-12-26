@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Plus, Send, Square, Trash2 } from "lucide-react";
+import { Bot, Loader2, MessageSquare, Plus, Send, Sparkles, Square, Trash2 } from "lucide-react";
 
+import { MarkdownView } from "@/components/MarkdownView";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { MarkdownView } from "@/components/MarkdownView";
+import { Card } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
+import { Textarea } from "@/components/ui/textarea";
 import {
   api,
   errMessage,
@@ -31,10 +34,19 @@ const TOOL_LABELS: Record<string, string> = {
   dispatch_coding_task: "正在派发编码任务…",
   create_learning_item: "正在加入学习空间…",
   generate_digest: "正在生成复盘总结…",
+  list_recent_emails: "正在查看聚合收件箱…",
+  sync_mailboxes: "正在同步全部邮箱…",
   remember: "正在写入长期记忆…",
   recall_memories: "正在回忆…",
   delete_memory: "正在清理长期记忆…",
 };
+
+const STARTER_PROMPTS = [
+  "查看我所有邮箱最近的未读邮件，并提炼需要回复的事项",
+  "列出我当前高优先级的未完成待办，并给出推进顺序",
+  "查看我的活跃项目进度，帮我拆解下一步开发任务",
+  "汇总最近的笔记与任务，生成一份今日复盘简报",
+];
 
 export function ChatPage() {
   const queryClient = useQueryClient();
@@ -43,7 +55,7 @@ export function ChatPage() {
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState("");
-  const [toolActive, setToolActive] = useState<string | null>(null); // 智能体正在调用的工具名
+  const [toolActive, setToolActive] = useState<string | null>(null);
   const [activeAssistantId, setActiveAssistantId] = useState<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -57,99 +69,88 @@ export function ChatPage() {
     queryFn: async () => (await api.get<AIStatus>("/ai/status")).data,
   });
 
-  // 默认选中最近的会话
   useEffect(() => {
     if (activeId === null && sessions?.length) {
       setActiveId(sessions[0].id);
     }
   }, [sessions, activeId]);
 
-  // 切换会话加载历史
   useEffect(() => {
     if (activeId === null) {
       setMessages([]);
       return;
     }
-    setError("");
-    api
-      .get<ChatMessage[]>(`/chat/sessions/${activeId}/messages`)
-      .then((resp) => setMessages(resp.data))
-      .catch((e) => setError(errMessage(e)));
+    api.get<ChatMessage[]>(`/chat/sessions/${activeId}/messages`).then((r) => setMessages(r.data));
   }, [activeId]);
 
-  // 新消息滚动到底部
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, streaming]);
-
-  const invalidateSessions = () =>
-    queryClient.invalidateQueries({ queryKey: ["chat-sessions"] });
+  }, [messages]);
 
   const createSession = useMutation({
-    mutationFn: () => api.post<ChatSession>("/chat/sessions", {}),
-    onSuccess: (resp) => {
-      invalidateSessions();
-      setActiveId(resp.data.id);
-      setMessages([]);
+    mutationFn: async () => (await api.post<ChatSession>("/chat/sessions", {})).data,
+    onSuccess: (session) => {
+      queryClient.invalidateQueries({ queryKey: ["chat-sessions"] });
+      setActiveId(session.id);
     },
   });
 
   const deleteSession = useMutation({
     mutationFn: (id: number) => api.delete(`/chat/sessions/${id}`),
-    onSuccess: () => {
-      invalidateSessions();
-      setActiveId(null);
-      setMessages([]);
+    onSuccess: (_, id) => {
+      if (activeId === id) setActiveId(null);
+      queryClient.invalidateQueries({ queryKey: ["chat-sessions"] });
     },
   });
 
-  const send = async () => {
-    const content = input.trim();
-    if (!content || streaming || activeId === null) return;
-    setInput("");
+  const send = async (overrideText?: string) => {
+    const content = (overrideText ?? input).trim();
+    if (!content || streaming) return;
+
+    let sessionId = activeId;
+    if (sessionId === null) {
+      const created = await createSession.mutateAsync();
+      sessionId = created.id;
+    }
+
+    if (!overrideText) setInput("");
     setError("");
-    setStreaming(true);
     setToolActive(null);
 
-    // 乐观追加用户消息 + 占位的助手消息
-    const userMsg: ChatMessage = {
-      id: Date.now(),
-      role: "user",
-      content,
-      created_at: new Date().toISOString(),
-    };
+    const now = new Date().toISOString();
+    const userMsg: ChatMessage = { id: Date.now(), role: "user", content, created_at: now };
     const assistantId = Date.now() + 1;
+    const assistantMsg: ChatMessage = { id: assistantId, role: "assistant", content: "", created_at: now };
+    setMessages((prev) => [...prev, userMsg, assistantMsg]);
     setActiveAssistantId(assistantId);
-    setMessages((prev) => [
-      ...prev,
-      userMsg,
-      { id: assistantId, role: "assistant", content: "", created_at: "" },
-    ]);
 
     const controller = new AbortController();
     abortRef.current = controller;
+    setStreaming(true);
+
     try {
-      await streamChat(activeId, content, (delta) => {
-        setMessages((prev) =>
-          prev.map((m) => (m.id === assistantId ? { ...m, content: m.content + delta } : m)),
-        );
-      }, {
-        signal: controller.signal,
-        onTool: (tool) => setToolActive(tool.phase === "start" ? tool.name : null),
-      });
-      invalidateSessions();
+      await streamChat(
+        sessionId,
+        content,
+        (delta) => {
+          setMessages((prev) =>
+            prev.map((m) => (m.id === assistantId ? { ...m, content: m.content + delta } : m)),
+          );
+        },
+        {
+          signal: controller.signal,
+          onTool: (tool) => setToolActive(tool.phase === "start" ? tool.name : null),
+        },
+      );
+      queryClient.invalidateQueries({ queryKey: ["chat-sessions"] });
+      queryClient.invalidateQueries({ queryKey: ["workbench-overview"] });
     } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") {
-        // 用户主动停止：保留已生成的部分，不算错误
-      } else {
-        const message = errMessage(e);
+      if ((e as Error).name !== "AbortError") {
+        const message = e instanceof Error ? e.message : "对话失败";
         setError(message);
-        // 把错误落到气泡里，便于和上下文一起看
         setMessages((prev) =>
           prev.map((m) =>
-            m.id === assistantId
-              ? { ...m, content: m.content || `⚠️ ${message}` }
-              : m,
+            m.id === assistantId ? { ...m, content: m.content || `⚠️ ${message}` } : m,
           ),
         );
       }
@@ -161,114 +162,149 @@ export function ChatPage() {
   };
 
   return (
-    <div className="flex h-[calc(100vh-7.5rem)] flex-col md:h-[calc(100vh-4.5rem)]">
-      <div className="mb-4 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <h1 className="font-display text-2xl font-bold tracking-wide">园丁小屋 · AI 对话</h1>
-          {aiStatus && (
-            <Badge variant={aiStatus.configured ? "success" : "warning"}>
-              {aiStatus.configured ? aiStatus.model : "AI 未配置"}
-            </Badge>
-          )}
-          {aiStatus?.embedding_configured && <Badge variant="success">知识库已就绪</Badge>}
-        </div>
-        <Button size="sm" onClick={() => createSession.mutate()} disabled={createSession.isPending}>
-          <Plus size={15} />
-          新对话
-        </Button>
-      </div>
+    <div className="flex h-[calc(100vh-8rem)] flex-col gap-4 md:h-[calc(100vh-6rem)]">
+      <PageHeader
+        eyebrow="CORE · AGENT COMMANDER"
+        title="Bot 指挥台"
+        description="具备长期记忆与全域工具箱的个人中枢助手：可直接检索 RAG 知识库、管理待办与看板、派发编码任务或生成复盘。"
+        icon={Bot}
+        actions={
+          <>
+            {aiStatus && (
+              <Badge variant={aiStatus.configured ? "success" : "warning"}>
+                {aiStatus.configured ? aiStatus.model : "AI 未配置"}
+              </Badge>
+            )}
+            {aiStatus?.embedding_configured && <Badge variant="success">RAG 已就绪</Badge>}
+            <Button size="sm" onClick={() => createSession.mutate()} disabled={createSession.isPending}>
+              <Plus size={14} />
+              新建会话
+            </Button>
+          </>
+        }
+      />
 
       {!aiStatus?.configured && (
-        <p className="mb-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-2.5 text-sm text-warning">
-          AI 服务未配置：请到「设置 → AI 服务」选择协议并填写 API Key 与模型名，保存后即可使用
-        </p>
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300">
+          AI 服务尚未配置：请前往「系统与自动化 → AI 服务」填写 API Key 与模型名，保存后立即生效。
+        </div>
       )}
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[240px_1fr]">
-        {/* 会话列表 */}
-        <ul className="mb-3 min-h-0 space-y-1 overflow-y-auto pr-1 md:mb-0 md:border-r md:pr-3">
-          {(sessions ?? []).map((session) => (
-            <li key={session.id} className="group flex items-center gap-1">
-              <button
-                onClick={() => setActiveId(session.id)}
-                className={cn(
-                  "min-w-0 flex-1 truncate rounded-md px-3 py-2 text-left text-sm transition-colors",
-                  session.id === activeId
-                    ? "bg-primary/10 font-medium text-primary"
-                    : "text-muted-foreground hover:bg-accent",
-                )}
-              >
-                {session.title}
-              </button>
-              <button
-                onClick={() => {
-                  if (window.confirm("删除该会话及其消息？")) deleteSession.mutate(session.id);
-                }}
-                aria-label="删除会话"
-                className="rounded p-1.5 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"
-              >
-                <Trash2 size={14} />
-              </button>
-            </li>
-          ))}
-          {!sessions?.length && (
-            <li className="p-3 text-sm text-muted-foreground">还没有会话</li>
-          )}
-        </ul>
-
-        {/* 消息区 */}
-        <div className="flex min-h-0 flex-col md:pl-4">
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pb-4">
-            {!messages.length && !activeId && (
-              <p className="pt-16 text-center text-sm text-muted-foreground">
-                点击「新对话」开始聊天
-              </p>
-            )}
-            {messages.map((message) => (
-              <div
-                key={message.id}
-                className={cn("flex", message.role === "user" ? "justify-end" : "justify-start")}
-              >
-                <div
+      <Card className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden md:grid-cols-[250px_1fr]">
+        {/* 左侧会话列表 */}
+        <div className="flex min-h-0 flex-col border-b border-border/80 bg-muted/25 p-2.5 md:border-b-0 md:border-r">
+          <p className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            会话历史 ({sessions?.length ?? 0})
+          </p>
+          <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto">
+            {(sessions ?? []).map((session) => (
+              <li key={session.id} className="group flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveId(session.id)}
                   className={cn(
-                    "max-w-[85%] rounded-xl px-4 py-2.5 text-sm",
-                    message.role === "user"
-                      ? "bg-primary text-primary-foreground"
-                      : "border bg-card",
+                    "flex min-w-0 flex-1 items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium transition-colors",
+                    session.id === activeId
+                      ? "bg-primary/12 text-primary"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
                   )}
                 >
-                  {message.role === "user" ? (
-                    <p className="whitespace-pre-wrap">{message.content}</p>
-                  ) : (
-                    <>
-                      {streaming && toolActive && message.id === activeAssistantId && (
-                        <p className="mb-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-                          <Loader2 size={12} className="animate-spin" />
-                          {TOOL_LABELS[toolActive] ?? `正在调用 ${toolActive}…`}
-                        </p>
-                      )}
-                      {message.content || !streaming ? (
-                        <div className="md-body text-sm">
-                          <MarkdownView content={message.content} />
-                        </div>
-                      ) : (
-                        !toolActive && (
-                          <Loader2 size={16} className="animate-spin text-muted-foreground" />
-                        )
-                      )}
-                    </>
-                  )}
+                  <MessageSquare size={13} className="shrink-0" />
+                  <span className="truncate">{session.title}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (window.confirm("删除该会话及其消息？")) deleteSession.mutate(session.id);
+                  }}
+                  aria-label="删除会话"
+                  className="rounded-lg p-1.5 text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
+                >
+                  <Trash2 size={13} />
+                </button>
+              </li>
+            ))}
+            {!sessions?.length && (
+              <li className="px-2.5 py-6 text-center text-xs text-muted-foreground">暂无会话记录</li>
+            )}
+          </ul>
+        </div>
+
+        {/* 右侧对话主区 */}
+        <div className="flex min-h-0 flex-col bg-card">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+            {!messages.length ? (
+              <div className="mx-auto flex max-w-lg flex-col items-center justify-center py-10 text-center">
+                <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10 text-primary">
+                  <Sparkles size={20} />
+                </span>
+                <h2 className="mt-3 text-sm font-semibold">向 Kora 下达工作台指令</h2>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  点选下方常用指令立即体验跨模块调度，或直接输入任意问题。
+                </p>
+                <div className="mt-4 grid w-full gap-2 sm:grid-cols-2">
+                  {STARTER_PROMPTS.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      onClick={() => void send(prompt)}
+                      disabled={streaming}
+                      className="rounded-xl border border-border bg-background/70 p-3 text-left text-xs leading-relaxed text-foreground/90 transition-colors hover:border-primary/40 hover:bg-accent/50"
+                    >
+                      {prompt}
+                    </button>
+                  ))}
                 </div>
               </div>
-            ))}
+            ) : (
+              messages.map((message) => (
+                <div
+                  key={message.id}
+                  className={cn("flex", message.role === "user" ? "justify-end" : "justify-start")}
+                >
+                  <div
+                    className={cn(
+                      "max-w-[86%] rounded-2xl px-4 py-2.5 text-sm",
+                      message.role === "user"
+                        ? "bg-primary text-primary-foreground shadow-xs"
+                        : "border border-border/80 bg-muted/35 text-foreground",
+                    )}
+                  >
+                    {message.role === "user" ? (
+                      <p className="whitespace-pre-wrap leading-relaxed">{message.content}</p>
+                    ) : (
+                      <>
+                        {streaming && toolActive && message.id === activeAssistantId && (
+                          <p className="mb-1.5 inline-flex items-center gap-1.5 rounded-lg bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
+                            <Loader2 size={12} className="animate-spin" />
+                            {TOOL_LABELS[toolActive] ?? `正在调用 ${toolActive}…`}
+                          </p>
+                        )}
+                        {message.content || !streaming ? (
+                          <div className="md-body text-sm">
+                            <MarkdownView content={message.content} />
+                          </div>
+                        ) : (
+                          !toolActive && (
+                            <Loader2 size={16} className="animate-spin text-muted-foreground" />
+                          )
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
             <div ref={bottomRef} />
           </div>
 
-          {error && !streaming && <p className="pb-2 text-sm text-destructive">{error}</p>}
+          {error && !streaming && (
+            <p className="px-5 pb-2 text-xs text-destructive">{error}</p>
+          )}
 
-          {/* 输入区 */}
-          <div className="flex gap-2 border-t pt-3">
-            <textarea
+          {/* 输入框 */}
+          <div className="flex items-end gap-2 border-t border-border/80 bg-muted/20 p-3.5">
+            <Textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
@@ -278,24 +314,24 @@ export function ChatPage() {
                 }
               }}
               rows={2}
-              placeholder={activeId ? "输入消息，Enter 发送，Shift+Enter 换行" : "先选择或新建一个会话"}
-              disabled={!activeId || streaming}
-              className="flex-1 resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:opacity-50"
+              placeholder="输入指令或问题（Enter 发送，Shift+Enter 换行）…"
+              disabled={streaming}
+              className="min-h-11 flex-1 resize-none bg-background"
             />
             {streaming ? (
               <Button variant="outline" onClick={() => abortRef.current?.abort()}>
-                <Square size={15} />
+                <Square size={14} />
                 停止
               </Button>
             ) : (
-              <Button onClick={() => void send()} disabled={!input.trim() || !activeId}>
-                <Send size={15} />
+              <Button onClick={() => void send()} disabled={!input.trim()}>
+                <Send size={14} />
                 发送
               </Button>
             )}
           </div>
         </div>
-      </div>
+      </Card>
     </div>
   );
 }

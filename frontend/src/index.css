@@ -5,46 +5,46 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * 「NEXUS OS」现代极简个人智能工作台主题
- * 浅色（默认）：Linear / Raycast 质感纯净灰白 + 靛蓝主色
- * 暗色（html.dark）：深空石墨黑 + 霓虹靛紫点缀
- * 保留 --gh-* 语义别名以平滑兼容存量子页面与盲盒/图鉴模块
+ * 「KORA OS」云端个人智能工作台统一设计系统
+ * 浅色（默认）：建筑感冷灰白画布 (#f6f8fb) + 纯白卡片 (#ffffff) + 钴蓝主色 (#2563eb)
+ * 暗色（html.dark）：深空黑曜石 (#0b0f17) + 石墨面板 (#111827) + 冰川天青主色 (#38bdf8)
+ * 保留 --gh-* 语义别名以平滑兼容温室苗圃彩蛋与盲盒/图鉴模块
  */
 :root {
-  --background: #fafafa;
-  --foreground: #09090b;
+  --background: #f6f8fb;
+  --foreground: #0f172a;
   --card: #ffffff;
-  --card-foreground: #09090b;
+  --card-foreground: #0f172a;
   --popover: #ffffff;
-  --popover-foreground: #09090b;
-  --primary: #4f46e5;
+  --popover-foreground: #0f172a;
+  --primary: #2563eb;
   --primary-foreground: #ffffff;
-  --secondary: #f1f5f9;
+  --secondary: #eef2f6;
   --secondary-foreground: #1e293b;
-  --muted: #f4f4f5;
-  --muted-foreground: #71717a;
-  --accent: #eef2ff;
-  --accent-foreground: #3730a3;
+  --muted: #f1f5f9;
+  --muted-foreground: #64748b;
+  --accent: #eff6ff;
+  --accent-foreground: #1d4ed8;
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  --success: #10b981;
-  --warning: #f59e0b;
-  --border: #e4e4e7;
-  --input: #d4d4d8;
-  --ring: #4f46e5;
+  --success: #059669;
+  --warning: #d97706;
+  --border: #e2e8f0;
+  --input: #cbd5e1;
+  --ring: #2563eb;
 
   /* 语义兼容别名 */
   --gh-leaf: #10b981;
-  --gh-leaf-deep: #4f46e5;
-  --gh-leaf-soft: #eef2ff;
-  --gh-bloom: #8b5cf6;
-  --gh-bloom-soft: #f5f3ff;
-  --gh-sky: #0ea5e9;
+  --gh-leaf-deep: #2563eb;
+  --gh-leaf-soft: #eff6ff;
+  --gh-bloom: #0ea5e9;
+  --gh-bloom-soft: #e0f2fe;
+  --gh-sky: #0284c7;
   --gh-sky-soft: #e0f2fe;
   --gh-terra: #f59e0b;
   --gh-terra-soft: #fef3c7;
-  --gh-soil: #71717a;
-  --gh-soil-soft: #f4f4f5;
+  --gh-soil: #64748b;
+  --gh-soil-soft: #f1f5f9;
   --gh-gold: #eab308;
 
   --jade: var(--gh-leaf);
@@ -54,41 +54,41 @@
   --radius: 0.75rem;
 }
 
-/* 暗色模式：深空石墨黑（Linear / Raycast Dark） */
+/* 暗色模式：深空黑曜石（克制专业，无暗底紫色） */
 html.dark {
-  --background: #09090b;
-  --foreground: #fafafa;
-  --card: #121216;
-  --card-foreground: #fafafa;
-  --popover: #121216;
-  --popover-foreground: #fafafa;
-  --primary: #818cf8;
-  --primary-foreground: #09090b;
-  --secondary: #1e1e26;
-  --secondary-foreground: #e4e4e7;
-  --muted: #18181b;
-  --muted-foreground: #a1a1aa;
-  --accent: #1e1b4b;
-  --accent-foreground: #c7d2fe;
-  --destructive: #ef4444;
-  --destructive-foreground: #fafafa;
+  --background: #0b0f17;
+  --foreground: #f1f5f9;
+  --card: #111827;
+  --card-foreground: #f1f5f9;
+  --popover: #111827;
+  --popover-foreground: #f1f5f9;
+  --primary: #38bdf8;
+  --primary-foreground: #08101d;
+  --secondary: #1e293b;
+  --secondary-foreground: #e2e8f0;
+  --muted: #172030;
+  --muted-foreground: #94a3b8;
+  --accent: #16243a;
+  --accent-foreground: #7dd3fc;
+  --destructive: #f87171;
+  --destructive-foreground: #0b0f17;
   --success: #34d399;
   --warning: #fbbf24;
-  --border: #27272a;
-  --input: #27272a;
-  --ring: #818cf8;
+  --border: #1f2b3e;
+  --input: #263449;
+  --ring: #38bdf8;
 
   --gh-leaf: #34d399;
-  --gh-leaf-deep: #818cf8;
-  --gh-leaf-soft: #1e1b4b;
-  --gh-bloom: #a78bfa;
-  --gh-bloom-soft: #2e1065;
+  --gh-leaf-deep: #38bdf8;
+  --gh-leaf-soft: #16243a;
+  --gh-bloom: #22d3ee;
+  --gh-bloom-soft: #083344;
   --gh-sky: #38bdf8;
   --gh-sky-soft: #0c4a6e;
   --gh-terra: #fbbf24;
   --gh-terra-soft: #451a03;
-  --gh-soil: #71717a;
-  --gh-soil-soft: #27272a;
+  --gh-soil: #64748b;
+  --gh-soil-soft: #1e293b;
   --gh-gold: #facc15;
 }
 
@@ -129,32 +129,41 @@ html.dark {
   }
   html {
     font-family:
-      "Inter", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei",
+      "Inter", "Plus Jakarta Sans", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei",
       system-ui, -apple-system, sans-serif;
     scroll-behavior: smooth;
-    /* 季节换装时颜色平滑过渡 */
-    transition: background-color 0.5s ease, color 0.5s ease;
+    transition: background-color 0.25s ease, color 0.25s ease;
   }
   body {
     background-color: var(--background);
     color: var(--foreground);
     -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
   ::selection {
-    background-color: var(--gh-leaf-soft);
+    background-color: color-mix(in srgb, var(--primary) 18%, transparent);
     color: var(--foreground);
   }
 }
 
-/* 标题衬线：宋体骨架，植物图鉴的书卷气 */
+/* 统一现代无衬线标题骨架（消除旧版宋体标题与现代工作台页面的割裂感） */
 .font-display {
   font-family:
-    "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", "SimSun",
-    Georgia, "Times New Roman", serif;
-  letter-spacing: 0.02em;
+    "Plus Jakarta Sans", "Inter", "HarmonyOS Sans SC", "PingFang SC",
+    system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.02em;
 }
 
-/* 学名：斜体衬线，物种命名法的俏皮 */
+/* 工作台顶层微光表面层次 */
+.kora-ambient-surface {
+  background-image: radial-gradient(
+    70% 260px at 50% 0%,
+    color-mix(in srgb, var(--primary) 6%, transparent),
+    transparent 100%
+  );
+}
+
+/* 物种学名保留斜体衬线（仅供盲盒图鉴彩蛋使用） */
 .latin-name {
   font-family: Georgia, "Times New Roman", serif;
   font-style: italic;

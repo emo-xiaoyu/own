@@ -43,18 +43,19 @@ from langchain_core.messages import (
 )
 from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from app.core.config import settings
 from app.db.session import SessionLocal
 from app.models.chat import ChatMessage, ChatSession
 from app.models.coding_task import CodingTask
 from app.models.learning import LearningItem
+from app.models.mail import MailAccount, MailMessage
 from app.models.memory import AgentMemory
 from app.models.note import Note
 from app.models.project import Project, ProjectTask
 from app.models.todo import Todo
-from app.services import digest_service, knowledge_service, runtime_config
+from app.services import digest_service, knowledge_service, mail_service, runtime_config
 from app.services.ai_service import AIError
 
 logger = logging.getLogger("uvicorn.error")
@@ -72,6 +73,7 @@ SYSTEM_PROMPT = (
     "- dispatch_coding_task：用户让你派发一个开发/修复任务给编码 Agent 时调用，可先查 list_projects 确定项目与仓库。\n"
     "- create_learning_item：用户想把某个主题或链接加入学习空间时使用。\n"
     "- generate_digest：用户让你做今日/本周复盘总结时使用。\n"
+    "- list_recent_emails / sync_mailboxes：查看或同步用户接入的 Gmail / QQ / 网易 / Outlook 等全部邮箱收件箱。\n"
     "- remember / recall_memories / delete_memory：长期记忆管理。用户说「记住…」必须调 remember；"
     "要求忘掉某条记忆时先 recall_memories 确认编号再调 delete_memory。\n"
     "对话开头可能附带「长期记忆」与「本会话摘要」两段背景信息，请把它们当作已知前提。\n"
@@ -533,6 +535,77 @@ async def generate_digest(kind: str = "daily", days: int = 1) -> str:
     return f"已生成复盘报告 #{digest.id}《{digest.title}》：\n\n{preview}"
 
 
+# ---------- 统一邮箱中心工具 ----------
+
+
+@tool
+async def list_recent_emails(unread_only: bool = False, query: str = "", limit: int = 10) -> str:
+    """查看用户已接入的所有邮箱（Gmail / QQ / 网易 / Outlook 等）收件箱邮件，支持按未读和关键词筛选。"""
+    cap = max(1, min(int(limit), 30))
+    async with SessionLocal() as db:
+        accounts = {a.id: a for a in (await db.scalars(select(MailAccount))).all()}
+        if not accounts:
+            return "当前尚未接入任何邮箱账号，请前往「邮箱中心」绑定 Gmail / QQ / 网易 / Outlook 邮箱。"
+        stmt = (
+            select(MailMessage)
+            .where(MailMessage.folder == "INBOX")
+            .order_by(MailMessage.received_at.desc())
+            .limit(cap)
+        )
+        if unread_only:
+            stmt = stmt.where(MailMessage.is_read.is_(False))
+        if query.strip():
+            like = f"%{query.strip()}%"
+            stmt = stmt.where(
+                or_(
+                    MailMessage.subject.ilike(like),
+                    MailMessage.sender_name.ilike(like),
+                    MailMessage.sender_email.ilike(like),
+                    MailMessage.snippet.ilike(like),
+                )
+            )
+        rows = (await db.scalars(stmt)).all()
+
+    if not rows:
+        return "没有找到符合条件的邮件。"
+
+    lines = []
+    for m in rows:
+        acc = accounts.get(m.account_id)
+        acc_tag = f"{acc.display_name or acc.provider} ({acc.email_address})" if acc else "邮箱"
+        state = "未读" if not m.is_read else "已读"
+        dt_str = m.received_at.strftime("%Y-%m-%d %H:%M") if m.received_at else ""
+        lines.append(
+            f"- #{m.id} [{state}] [{acc_tag}] 《{m.subject}》 — {m.sender_name} <{m.sender_email}> ({dt_str})\n"
+            f"  摘要：{m.ai_summary or m.snippet or '（无摘要）'}"
+        )
+    return "\n".join(lines)
+
+
+@tool
+async def sync_mailboxes(limit: int = 15) -> str:
+    """立即同步所有已启用邮箱账号的最新收件箱邮件。"""
+    cap = max(1, min(int(limit), 50))
+    async with SessionLocal() as db:
+        targets = (
+            await db.scalars(
+                select(MailAccount)
+                .where(MailAccount.enabled.is_(True))
+                .order_by(MailAccount.id.asc())
+            )
+        ).all()
+        if not targets:
+            return "没有已启用的邮箱账号可同步。"
+        reports = []
+        for acc in targets:
+            res = await mail_service.sync_account_messages(db, acc, limit=cap)
+            if res.get("ok"):
+                reports.append(f"- {acc.email_address}：成功拉取 {res.get('fetched', 0)} 封新邮件")
+            else:
+                reports.append(f"- {acc.email_address}：失败（{res.get('error')}）")
+    return "邮箱同步完成：\n" + "\n".join(reports)
+
+
 # ---------- 长期记忆 ----------
 
 
@@ -726,6 +799,8 @@ def get_agent():
                 dispatch_coding_task,
                 create_learning_item,
                 generate_digest,
+                list_recent_emails,
+                sync_mailboxes,
                 remember,
                 recall_memories,
                 delete_memory,

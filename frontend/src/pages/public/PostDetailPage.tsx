@@ -3,8 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import { ArrowLeft } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
 import { MarkdownView } from "@/components/MarkdownView";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
 import { api, type Post } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 
@@ -32,7 +33,7 @@ export function PostDetailPage() {
         </p>
         <div className="mt-5 text-center">
           <Link to="/blog" className="text-sm text-primary hover:underline">
-            ← 返回博客列表
+            ← 返回文章列表
           </Link>
         </div>
       </div>
@@ -41,37 +42,44 @@ export function PostDetailPage() {
 
   return (
     <motion.article
-      initial={{ opacity: 0, y: 20 }}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-      className="mx-auto w-full max-w-3xl px-4 py-14 md:py-16"
+      transition={{ duration: 0.35, ease: "easeOut" }}
+      className="mx-auto w-full max-w-3xl px-4 py-12 md:py-16"
     >
       <Link
         to="/blog"
-        className="mb-10 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-primary"
+        className="mb-6 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-primary"
       >
-        <ArrowLeft size={15} />
-        返回博客
+        <ArrowLeft size={14} />
+        返回文章列表
       </Link>
-      <header className="mb-10 space-y-5">
-        <h1 className="font-display text-3xl font-bold leading-snug tracking-wide md:text-4xl">
-          {post.title}
-        </h1>
-        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <span className="tracking-wide">{formatDate(post.published_at ?? post.created_at)}</span>
-          {post.tags.map((tag) => (
-            <Badge key={tag} variant="secondary" className="bg-jade-soft/60 text-secondary-foreground">
-              {tag}
-            </Badge>
-          ))}
-        </div>
-        {post.summary && (
-          <p className="border-l-2 border-jade/50 pl-4 leading-relaxed text-muted-foreground">
-            {post.summary}
-          </p>
-        )}
-      </header>
-      <MarkdownView content={post.content_md} />
+      <Card>
+        <CardContent className="p-6 sm:p-9">
+          <header className="mb-8 space-y-4 border-b border-border/80 pb-6">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-primary">
+              ARTICLE
+            </p>
+            <h1 className="text-2xl font-bold leading-snug tracking-tight sm:text-3xl">
+              {post.title}
+            </h1>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <span className="font-mono">{formatDate(post.published_at ?? post.created_at)}</span>
+              {post.tags.map((tag) => (
+                <Badge key={tag} variant="secondary">
+                  #{tag}
+                </Badge>
+              ))}
+            </div>
+            {post.summary && (
+              <p className="border-l-2 border-primary/50 pl-3.5 text-sm leading-relaxed text-muted-foreground">
+                {post.summary}
+              </p>
+            )}
+          </header>
+          <MarkdownView content={post.content_md} />
+        </CardContent>
+      </Card>
     </motion.article>
   );
 }

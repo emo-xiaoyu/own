@@ -8,6 +8,8 @@ import {
 } from "lucide-react";
 
 import { MarkdownView } from "@/components/MarkdownView";
+import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/ui/page-header";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +25,7 @@ interface DigestItem {
     todos_completed?: number;
     todos_pending?: number;
     project_tasks_active?: number;
+    coding_tasks_active?: number;
     learning_items?: number;
     days?: number;
   };
@@ -51,6 +54,7 @@ export function DigestsPage() {
       api.post<DigestItem>("/digests/generate", payload),
     onSuccess: (resp) => {
       qc.invalidateQueries({ queryKey: ["digests"] });
+      qc.invalidateQueries({ queryKey: ["workbench-overview"] });
       setSelectedId(resp.data.id);
     },
   });
@@ -59,6 +63,7 @@ export function DigestsPage() {
     mutationFn: (id: number) => api.delete(`/digests/${id}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["digests"] });
+      qc.invalidateQueries({ queryKey: ["workbench-overview"] });
     },
   });
 
@@ -66,37 +71,33 @@ export function DigestsPage() {
 
   return (
     <div className="space-y-6">
-      {/* 顶部标题与一键生成按钮 */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-            <Sparkles size={22} className="text-primary" />
-            自动复盘总结
-          </h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            自动汇总你的笔记、待办完成情况、项目看板推进与学习记录，一键提炼每日/每周行动复盘。
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={() => generate.mutate({ kind: "daily", days: 1 })}
-            disabled={generate.isPending}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm shadow-primary/20 hover:opacity-90 disabled:opacity-50"
-          >
-            {generate.isPending ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
-            生成今日复盘
-          </button>
-          <button
-            onClick={() => generate.mutate({ kind: "weekly", days: 7 })}
-            disabled={generate.isPending}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground hover:border-primary/40 disabled:opacity-50"
-          >
-            <CalendarDays size={14} className="text-indigo-500" />
-            生成本周复盘
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="KNOWLEDGE · AUTO DIGEST"
+        title="自动复盘总结"
+        description="自动汇总你的笔记、待办完成率、项目看板推进、编码任务与学习记录，支持手动生成或云端 24×7 定时推送。"
+        icon={Sparkles}
+        actions={
+          <>
+            <Button
+              size="sm"
+              onClick={() => generate.mutate({ kind: "daily", days: 1 })}
+              disabled={generate.isPending}
+            >
+              {generate.isPending ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+              生成今日复盘
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => generate.mutate({ kind: "weekly", days: 7 })}
+              disabled={generate.isPending}
+            >
+              <CalendarDays size={14} className="text-primary" />
+              生成本周复盘
+            </Button>
+          </>
+        }
+      />
 
       {digests.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-card/50 py-16 text-center">
@@ -177,7 +178,7 @@ export function DigestsPage() {
                 </div>
                 <div className="rounded-xl bg-muted/50 p-3">
                   <div className="text-[11px] text-muted-foreground">推进项目</div>
-                  <div className="mt-0.5 text-xl font-bold text-indigo-500">
+                  <div className="mt-0.5 text-xl font-bold text-primary">
                     {current.stats.project_tasks_active ?? 0}
                   </div>
                 </div>

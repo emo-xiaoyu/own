@@ -20,6 +20,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import {
   createVaultClip,
   deleteVaultItem,
@@ -130,23 +131,19 @@ export function VaultPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-            <HardDrive size={22} className="text-primary" />
-            云端中转站 · 剪贴板与私有文件柜
-          </h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            跨设备同步文字/代码片段、上传私有截图/文档（单文件上限 50MB），并支持一键沉淀为 RAG 知识库笔记。
-          </p>
-        </div>
-
-        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition-opacity hover:opacity-90">
-          {uploading ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
-          {uploading ? "上传中…" : "上传私有文件"}
-          <input type="file" onChange={handleUpload} disabled={uploading} className="hidden" />
-        </label>
-      </div>
+      <PageHeader
+        eyebrow="CORE · CLOUD VAULT"
+        title="云端中转站"
+        description="跨设备同步文字/代码剪贴板、上传私有截图与文档（单文件上限 50MB），并支持一键沉淀为 RAG 知识库笔记。"
+        icon={HardDrive}
+        actions={
+          <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl bg-primary px-3 text-xs font-medium text-primary-foreground shadow-xs shadow-primary/15 transition-all hover:brightness-105">
+            {uploading ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
+            {uploading ? "上传中…" : "上传私有文件"}
+            <input type="file" onChange={handleUpload} disabled={uploading} className="hidden" />
+          </label>
+        }
+      />
 
       {/* 快速同步剪贴板 / 书签 */}
       <Card>

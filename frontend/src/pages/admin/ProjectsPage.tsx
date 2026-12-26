@@ -14,6 +14,8 @@ import {
   User,
 } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/ui/page-header";
 import { api, errMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -50,8 +52,8 @@ const COLUMNS: Array<{
   dot: string;
   next?: ProjectTask["status"];
 }> = [
-  { id: "backlog", label: "待规划", dot: "bg-zinc-400", next: "in_progress" },
-  { id: "in_progress", label: "进行中", dot: "bg-indigo-500", next: "review" },
+  { id: "backlog", label: "待规划", dot: "bg-slate-400", next: "in_progress" },
+  { id: "in_progress", label: "进行中", dot: "bg-primary", next: "review" },
   { id: "review", label: "待验收", dot: "bg-amber-500", next: "done" },
   { id: "done", label: "已完成", dot: "bg-emerald-500" },
 ];
@@ -61,18 +63,18 @@ const ASSIGNEES: Record<
   { label: string; icon: typeof User; cls: string }
 > = {
   me: { label: "我自己", icon: User, cls: "bg-muted text-foreground" },
-  bot: { label: "Kora Bot", icon: Bot, cls: "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400" },
-  coding_agent: { label: "编码 Agent", icon: Code2, cls: "bg-sky-500/15 text-sky-600 dark:text-sky-400" },
-  media_agent: { label: "媒体 Agent", icon: Film, cls: "bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-400" },
+  bot: { label: "Kora Bot", icon: Bot, cls: "bg-primary/12 text-primary" },
+  coding_agent: { label: "编码 Agent", icon: Code2, cls: "bg-sky-500/15 text-sky-700 dark:text-sky-300" },
+  media_agent: { label: "媒体 Agent", icon: Film, cls: "bg-teal-500/15 text-teal-700 dark:text-teal-300" },
 };
 
 const PRIORITY_BADGE = [
-  { label: "低", cls: "bg-zinc-500/10 text-zinc-500" },
-  { label: "中", cls: "bg-amber-500/15 text-amber-600 dark:text-amber-400" },
-  { label: "高", cls: "bg-rose-500/15 text-rose-600 dark:text-rose-400" },
+  { label: "低", cls: "bg-slate-500/10 text-slate-500" },
+  { label: "中", cls: "bg-amber-500/15 text-amber-700 dark:text-amber-300" },
+  { label: "高", cls: "bg-rose-500/15 text-rose-600 dark:text-rose-300" },
 ];
 
-const COLORS = ["#6366f1", "#10b981", "#0ea5e9", "#f59e0b", "#ec4899", "#8b5cf6"];
+const COLORS = ["#2563eb", "#0ea5e9", "#14b8a6", "#10b981", "#f59e0b", "#64748b"];
 
 export function ProjectsPage() {
   const qc = useQueryClient();
@@ -196,25 +198,18 @@ export function ProjectsPage() {
 
   return (
     <div className="space-y-6">
-      {/* 顶部标题 */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-            <FolderKanban size={22} className="text-primary" />
-            项目管理看板
-          </h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            按项目组织任务流，支持指派给 Kora Bot / 编码 Agent / 媒体 Agent，并绑定本地或远程代码仓库。
-          </p>
-        </div>
-        <button
-          onClick={() => setShowNewProj((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm shadow-primary/20 hover:opacity-90"
-        >
-          <Plus size={15} />
-          新建项目
-        </button>
-      </div>
+      <PageHeader
+        eyebrow="EXECUTION · KANBAN"
+        title="项目管理看板"
+        description="按项目组织任务流，支持指派给 Kora Bot / 编码 Agent / 媒体 Agent，并一键派发到关联仓库执行。"
+        icon={FolderKanban}
+        actions={
+          <Button size="sm" onClick={() => setShowNewProj((v) => !v)}>
+            <Plus size={14} />
+            新建项目
+          </Button>
+        }
+      />
 
       {/* 新建项目抽屉表单 */}
       {showNewProj && (
